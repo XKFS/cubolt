@@ -8,7 +8,7 @@ const DEFAULT_WIDTH = 100;
 /**
  * Produce clean HTML and CSS from the current editor document.
  *
- * The output contract is described in the README.
+ * The output contract is described in ARCHITECTURE.md.
  */
 export function exportSite(editor: GjsEditor, options: ExportOptions = {}): ExportResult {
   const indent = options.indent ?? DEFAULT_INDENT;
