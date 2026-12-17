@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -114,7 +114,10 @@ describe('git repository operations', () => {
     await git(dir, ['config', 'core.autocrlf', 'false']);
     await git(dir, ['config', 'commit.gpgsign', 'false']);
     expect(initialized.isRepo).toBe(true);
-    expect(initialized.repoRoot).toBe(path.resolve(dir));
+    expect(initialized.repoRoot).toBeTruthy();
+    // Compare real paths: on GitHub's Windows runners os.tmpdir() can be the
+    // 8.3 short name (RUNNER~1) while git reports the long toplevel path.
+    expect(await realpath(initialized.repoRoot!)).toBe(await realpath(dir));
     expect(initialized.unborn).toBe(true);
     expect(initialized.branch).toBeTruthy();
 
