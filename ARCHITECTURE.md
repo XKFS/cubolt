@@ -1,7 +1,6 @@
 # Cubolt — edit any site, any stack
 
-> **AI-authored document:** This file was written with the help of AI. Treat it as
-> a working design document and verify details against the code.
+This document was written with the help of AI and may contain inaccuracies.
 
 > **Status: working plan plus a working vertical slice.** The plan is deliberately
 > rough; the goal is to agree on the shape of the product before we harden

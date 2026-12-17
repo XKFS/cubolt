@@ -1,1 +1,1 @@
-A native cross platform that is under development
+Native crossplatform website builder under development
