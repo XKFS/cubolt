@@ -216,7 +216,7 @@ function createWindow(): void {
     title: 'Cubolt',
     backgroundColor: '#0b0e14',
     autoHideMenuBar: true,
-    icon: path.join(__dirname, '..', 'build', 'icon.ico'),
+    icon: path.join(__dirname, '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,

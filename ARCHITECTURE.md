@@ -17,6 +17,12 @@ npm run dev            # studio renderer at http://localhost:5173
 npm run desktop:dev    # Electron shell (studio renderer + native IPC)
 npm test               # vitest: engine, blocks, pages, templates, desktop helpers
 npm run typecheck      # studio + desktop tsc
+
+# Native desktop packages -> apps/desktop/release (run on the matching OS;
+# CI does this for every platform, see .github/workflows/desktop.yml)
+npm run desktop:package:win      # NSIS installer (x64)
+npm run desktop:package:mac      # dmg + zip (x64, arm64)
+npm run desktop:package:linux    # AppImage + deb (x64)
 ```
 
 Requires Node 20+. GrapesJS is vendored as source under `vendor/grapesjs` (no

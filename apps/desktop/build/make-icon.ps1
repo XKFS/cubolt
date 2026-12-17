@@ -56,12 +56,12 @@ foreach ($tempPng in $tempPngs) {
     Remove-Item $tempPng -Force
 }
 
-# Export a standalone 256x256 PNG for reference / future macOS/Linux work
+# Export a 1024x1024 PNG (used by macOS/Linux icons and converted to .icns/.pngsets)
 $pngPath = Join-Path $scriptDir 'icon.png'
 if ($useMagick) {
-    & magick convert -background none -resize 256x256^ -gravity center -extent 256x256 "$svgPath" "$pngPath"
+    & magick convert -background none -resize 1024x1024^ -gravity center -extent 1024x1024 "$svgPath" "$pngPath"
 } else {
-    & inkscape "$svgPath" --export-filename="$pngPath" -w 256 -h 256
+    & inkscape "$svgPath" --export-filename="$pngPath" -w 1024 -h 1024
 }
 
 Write-Host "Wrote $icoPath with sizes: $($sizes -join ', ')"
