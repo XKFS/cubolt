@@ -64,6 +64,7 @@ linux:
   icon: build/icon.png
   category: Development
   executableName: cubolt
+  syncDesktopName: true
   maintainer: Cubolt <cubolt@users.noreply.github.com>
   synopsis: Native website builder
   description: Cubolt - edit any site, any stack. Clean HTML/CSS output.
