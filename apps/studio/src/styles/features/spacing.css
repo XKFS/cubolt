@@ -1,0 +1,205 @@
+/* Spacing widget (features/spacing.js) ----------------------------------- */
+
+.sp {
+  --edge: 6px; /* gap between the stage edge and the outer ring */
+  --band-v: 27px; /* height of one ring band (top and bottom values) */
+  --band-h: 48px; /* width of one ring band (left and right values) */
+  --line: 255, 255, 255; /* everything is drawn in shades of white */
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--cb-gap, 8px);
+  width: 100%;
+  min-width: 0;
+}
+
+/* The picture ----------------------------------------------------------- */
+
+.sp-stage {
+  position: relative;
+  height: calc(var(--edge) * 2 + var(--band-v) * 4 + 44px);
+  border-radius: var(--radius);
+  background: var(--panel);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.sp-ring {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed rgba(var(--line), 0.2);
+  transition: border-color 0.12s ease;
+}
+
+/* Border style tells how the ring's sides are linked: solid moves together, dashed is on its own. */
+.sp-ring[data-scope='all'] {
+  border-style: solid;
+}
+
+.sp-ring[data-scope='vertical'] {
+  border-style: solid dashed;
+}
+
+.sp-ring[data-scope='horizontal'] {
+  border-style: dashed solid;
+}
+
+.sp-ring--margin {
+  inset: var(--edge);
+  border-radius: 12px;
+  background: rgba(var(--line), 0.03);
+}
+
+.sp-ring--padding {
+  inset: calc(var(--edge) + var(--band-v)) calc(var(--edge) + var(--band-h));
+  border-radius: 8px;
+  background: rgba(var(--line), 0.06);
+}
+
+.sp-ring.is-current {
+  border-color: rgba(var(--line), 0.5);
+}
+
+/* The box in the middle is the Center button. */
+.sp-core {
+  position: absolute;
+  inset: calc(var(--edge) + var(--band-v) * 2) calc(var(--edge) + var(--band-h) * 2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--field);
+  color: var(--faint);
+  transition: background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease;
+}
+
+.sp-core svg {
+  width: 26px;
+  height: 15px;
+}
+
+.sp-core:hover {
+  border-color: #4f4f4f;
+  color: var(--text);
+}
+
+.sp-core.is-active {
+  border-color: #4f4f4f;
+  background: #4f4f4f;
+  color: #fff;
+}
+
+.sp-core:focus-visible {
+  outline: 2px solid rgba(var(--line), 0.7);
+  outline-offset: 1px;
+}
+
+/* The eight values, each centred in its band. */
+.sp-pill {
+  position: absolute;
+  min-width: 30px;
+  max-width: calc(var(--band-h) - 6px);
+  height: 20px;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  transition: background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease;
+}
+
+.sp-pill[data-side='top'],
+.sp-pill[data-side='bottom'] {
+  left: 50%;
+  cursor: ns-resize;
+}
+
+.sp-pill[data-side='left'],
+.sp-pill[data-side='right'] {
+  top: 50%;
+  cursor: ew-resize;
+}
+
+.sp-pill[data-type='margin'][data-side='top'] {
+  top: calc(var(--edge) + var(--band-v) / 2);
+}
+
+.sp-pill[data-type='margin'][data-side='bottom'] {
+  top: calc(100% - var(--edge) - var(--band-v) / 2);
+}
+
+.sp-pill[data-type='margin'][data-side='left'] {
+  left: calc(var(--edge) + var(--band-h) / 2);
+}
+
+.sp-pill[data-type='margin'][data-side='right'] {
+  left: calc(100% - var(--edge) - var(--band-h) / 2);
+}
+
+.sp-pill[data-type='padding'][data-side='top'] {
+  top: calc(var(--edge) + var(--band-v) * 1.5);
+}
+
+.sp-pill[data-type='padding'][data-side='bottom'] {
+  top: calc(100% - var(--edge) - var(--band-v) * 1.5);
+}
+
+.sp-pill[data-type='padding'][data-side='left'] {
+  left: calc(var(--edge) + var(--band-h) * 1.5);
+}
+
+.sp-pill[data-type='padding'][data-side='right'] {
+  left: calc(100% - var(--edge) - var(--band-h) * 1.5);
+}
+
+.sp-pill:hover {
+  background: rgba(var(--line), 0.08);
+  color: var(--text);
+}
+
+/* From another rule or the default: plain. Set on this rule: filled. */
+.sp-pill.is-inherited {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.sp-pill.is-set {
+  background: rgba(var(--line), 0.14);
+  color: #fff;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.sp-pill.is-selected {
+  border-color: rgba(var(--line), 0.85);
+}
+
+/* Sides that would move together if you pressed here. */
+.sp-pill.is-linked {
+  border-color: rgba(var(--line), 0.85);
+  border-style: dotted;
+  color: #fff;
+}
+
+/* Sides being changed right now. */
+.sp-pill.is-active {
+  border-color: #ececec;
+  border-style: solid;
+  background: #ececec;
+  color: #111;
+}
+
+.sp-pill:focus-visible {
+  outline: 2px solid rgba(var(--line), 0.7);
+  outline-offset: 1px;
+}

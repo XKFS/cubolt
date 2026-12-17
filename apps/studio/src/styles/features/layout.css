@@ -1,0 +1,695 @@
+/*
+ * Styling for features/layout.js (the Webflow-style Layout section).
+ * Uses the existing tokens and the same button look as the flex and border widgets.
+ */
+
+.cubolt-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cubolt-lay-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+/* Rows -------------------------------------------------------------- */
+
+.cubolt-lay-row {
+  display: grid;
+  grid-template-columns: var(--cb-label-w, 62px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--cb-gap, 8px);
+  min-width: 0;
+  min-height: var(--cb-control-h, 27px);
+}
+
+.cubolt-lay-row--stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.cubolt-lay-row__label {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.cubolt-lay-row__label > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cubolt-lay-row.has-value > .cubolt-lay-row__label {
+  color: var(--text);
+}
+
+.cubolt-lay-row:hover .gjs-sm-clear,
+.cubolt-lay-row .gjs-sm-clear:focus-visible {
+  opacity: 1;
+}
+
+.cubolt-lay-row__field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.cubolt-lay-row__field > .gjs-field,
+.cubolt-lay-row__field > .cubolt-lay-control,
+.cubolt-lay-stack {
+  flex: 1;
+  min-width: 0;
+}
+
+.cubolt-lay-control {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cubolt-lay-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* Stacked rows: label on top, control at full width. */
+.cubolt-lay-row--stack > .cubolt-lay-row__field {
+  width: 100%;
+}
+
+.cubolt-lay-mini-select {
+  box-sizing: border-box;
+  width: 92px;
+  height: var(--cb-control-h, 27px);
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--cb-radius-sm, 5px);
+  outline: none;
+  background: var(--field);
+  color: var(--muted);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.cubolt-lay-mini-select:hover,
+.cubolt-lay-mini-select:focus {
+  border-color: #4f4f4f;
+  color: var(--text);
+}
+
+/* Display ------------------------------------------------------------ */
+
+.cubolt-lay-display {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.cubolt-lay-display__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: var(--cb-control-h, 27px);
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--cb-radius-sm, 5px);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.cubolt-lay-display__btn svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.cubolt-lay-display__btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cubolt-lay-display__btn:hover {
+  border-color: #4f4f4f;
+  background: var(--panel-3);
+  color: var(--text);
+}
+
+.cubolt-lay-display__btn.is-active {
+  border-color: #4f4f4f;
+  background: #4f4f4f;
+  color: var(--text);
+}
+
+.cubolt-lay-display__btn.is-inferred,
+.cubolt-lay-btn.is-inferred {
+  border-style: dashed;
+  background: #303030;
+  color: var(--muted);
+}
+
+/* Buttons ------------------------------------------------------------ */
+
+.cubolt-lay-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Rows of text-only buttons share the row evenly instead of wrapping. */
+.cubolt-lay-btns--fill {
+  flex: 1;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.cubolt-lay-btns--fill .cubolt-lay-btn--text {
+  flex: 1;
+  min-width: 0;
+  padding: 0 3px;
+  font-size: 10px;
+}
+
+.cubolt-lay-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: var(--cb-control-h, 27px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--cb-radius-sm, 5px);
+  background: var(--panel);
+  color: var(--muted);
+}
+
+.cubolt-lay-btn--text {
+  width: auto;
+  min-width: 26px;
+  padding: 0 8px;
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+.cubolt-lay-btn:hover {
+  border-color: #4f4f4f;
+  background: var(--panel-3);
+  color: var(--text);
+}
+
+.cubolt-lay-btn.is-active {
+  border-color: #4f4f4f;
+  background: #4f4f4f;
+  color: var(--text);
+}
+
+.cubolt-lay-btn svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+/* Column layouts turn the alignment icons to match the axis. */
+.cubolt-lay-btns.is-rot-cw svg {
+  transform: rotate(90deg);
+}
+
+.cubolt-lay-btns.is-rot-ccw svg {
+  transform: rotate(-90deg);
+}
+
+.cubolt-lay-custom {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px dashed #6a6a6a;
+  border-radius: 10px;
+  color: var(--text);
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: 10px;
+}
+
+.cubolt-lay-custom span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cubolt-lay-custom:hover {
+  border-color: var(--accent);
+}
+
+/* Preview + pad ----------------------------------------------------- */
+
+.cubolt-lay-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 112px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--field);
+}
+
+.cubolt-lay-preview__box {
+  position: relative;
+  box-sizing: border-box;
+  width: 120px;
+  height: 92px;
+  padding: 4px;
+  border-radius: 3px;
+  outline: 1px dashed #5a5a5a;
+  outline-offset: 2px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+/*
+ * Items differ only slightly in size. Cross-axis size uses min-* plus a small
+ * max-* so `stretch` visibly evens the items out without ballooning them.
+ */
+.cubolt-lay-preview__box i {
+  flex: none;
+  width: var(--w);
+  min-height: var(--h);
+  max-height: 30px;
+  border-radius: 3px;
+  background: var(--link);
+}
+
+.cubolt-lay-preview__box.is-column i {
+  width: auto;
+  min-width: var(--w);
+  max-width: 44px;
+  height: var(--h);
+  min-height: 0;
+  max-height: none;
+}
+
+.cubolt-lay-preview__box.is-grid i {
+  width: auto;
+  min-width: var(--w);
+  max-width: 26px;
+  height: auto;
+  min-height: var(--h);
+  max-height: 22px;
+}
+
+.cubolt-lay-preview__box i:nth-of-type(1) {
+  --w: 34px;
+  --h: 20px;
+  opacity: 0.95;
+}
+
+.cubolt-lay-preview__box i:nth-of-type(2) {
+  --w: 30px;
+  --h: 24px;
+  opacity: 0.75;
+}
+
+.cubolt-lay-preview__box i:nth-of-type(3) {
+  --w: 32px;
+  --h: 16px;
+  opacity: 0.55;
+}
+
+/* Grid cells are narrower, so the grid items are smaller. */
+.cubolt-lay-preview__box.is-grid i:nth-of-type(1) {
+  --w: 22px;
+  --h: 14px;
+}
+
+.cubolt-lay-preview__box.is-grid i:nth-of-type(2) {
+  --w: 18px;
+  --h: 18px;
+}
+
+.cubolt-lay-preview__box.is-grid i:nth-of-type(3) {
+  --w: 24px;
+  --h: 12px;
+}
+
+.cubolt-lay-preview__box i:nth-of-type(4) {
+  --w: 16px;
+  --h: 16px;
+  opacity: 0.9;
+}
+
+.cubolt-lay-preview__box i:nth-of-type(5) {
+  --w: 20px;
+  --h: 12px;
+  opacity: 0.7;
+}
+
+.cubolt-lay-preview__box i:nth-of-type(6) {
+  --w: 14px;
+  --h: 18px;
+  opacity: 0.5;
+}
+
+.cubolt-lay-pad {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+}
+
+.cubolt-lay-pad__cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+}
+
+.cubolt-lay-pad__cell::after {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.32);
+  content: '';
+  transition:
+    transform 120ms ease,
+    background 120ms ease;
+}
+
+.cubolt-lay-pad__cell:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.cubolt-lay-pad__cell:hover::after {
+  background: #fff;
+  transform: scale(1.35);
+}
+
+.cubolt-lay-pad__cell.is-active::after {
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.28);
+  transform: scale(1.2);
+}
+
+/* Gap ---------------------------------------------------------------- */
+
+.cubolt-lay-gap {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cubolt-lay-gap__single {
+  flex: 1;
+  min-width: 0;
+}
+
+.cubolt-lay-gap__split {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cubolt-lay-gap__cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cubolt-lay-gap__cell > span {
+  flex: none;
+  width: 12px;
+  color: var(--faint);
+  font-size: 11px;
+  text-align: center;
+}
+
+.cubolt-lay-link {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--faint);
+}
+
+.cubolt-lay-link svg {
+  width: 15px;
+  height: 15px;
+}
+
+.cubolt-lay-link:hover {
+  background: var(--panel-3);
+  color: var(--text);
+}
+
+.cubolt-lay-link.is-linked {
+  border-color: #4f4f4f;
+  background: #4f4f4f;
+  color: var(--text);
+}
+
+/* Flex child --------------------------------------------------------- */
+
+.cubolt-lay-trio {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  min-width: 0;
+}
+
+.cubolt-lay-trio label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cubolt-lay-trio label > span {
+  color: var(--faint);
+  font-size: 9.5px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+.cubolt-lay-order {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cubolt-lay-order .cubolt-lay-control {
+  flex: none;
+}
+
+.cubolt-lay-order .gjs-field {
+  flex: 1;
+}
+
+/* Position box ------------------------------------------------------- */
+
+.cubolt-lay-inset {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-areas:
+    '. top .'
+    'left box right'
+    '. bottom .';
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cubolt-lay-inset.is-off .cubolt-lay-inset__cell {
+  opacity: 0.5;
+}
+
+.cubolt-lay-inset__cell--top {
+  grid-area: top;
+}
+
+.cubolt-lay-inset__cell--left {
+  grid-area: left;
+}
+
+.cubolt-lay-inset__cell--right {
+  grid-area: right;
+}
+
+.cubolt-lay-inset__cell--bottom {
+  grid-area: bottom;
+}
+
+.cubolt-lay-inset__cell input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  outline: none;
+  background: var(--field);
+  color: var(--text);
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: 11px;
+  text-align: center;
+}
+
+.cubolt-lay-inset__cell input:focus {
+  border-color: #5b6b82;
+}
+
+.cubolt-lay-inset__cell input::placeholder {
+  color: #6f6f6f;
+}
+
+/* The centre box is the position type; its colour tells the types apart. */
+.cubolt-lay-inset__box {
+  --pos: #6a6a6a;
+  display: flex;
+  grid-area: box;
+  align-items: center;
+  height: 36px;
+  padding: 4px;
+  border: 1px dashed var(--pos);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pos) 9%, transparent);
+}
+
+.cubolt-lay-inset__box[data-pos='relative'] {
+  --pos: #5b8def;
+}
+
+.cubolt-lay-inset__box[data-pos='absolute'] {
+  --pos: #f08a24;
+  border-style: solid;
+}
+
+.cubolt-lay-inset__box[data-pos='fixed'] {
+  --pos: #c06bf0;
+  border-style: solid;
+}
+
+.cubolt-lay-inset__box[data-pos='sticky'] {
+  --pos: #3fb97a;
+}
+
+.cubolt-lay-inset__box select {
+  box-sizing: border-box;
+  width: 100%;
+  height: 22px;
+  padding: 0 14px 0 4px;
+  border: 0;
+  border-radius: 4px;
+  outline: none;
+  appearance: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' fill='none' stroke='%23999' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M1.4 2.8 4 5.4l2.6-2.6'/%3E%3C/svg%3E")
+      right 4px center / 8px no-repeat,
+    transparent;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  text-align-last: center;
+  cursor: pointer;
+}
+
+.cubolt-lay-inset__box select:hover,
+.cubolt-lay-inset__box select:focus {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+/* Groups ------------------------------------------------------------- */
+
+.cubolt-lay-group__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 2px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.cubolt-lay-group__head:hover {
+  color: var(--text);
+}
+
+.cubolt-lay-group__caret {
+  width: 0;
+  height: 0;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  border-left: 5px solid currentColor;
+  transition: transform 120ms ease;
+}
+
+.cubolt-lay-group.is-open .cubolt-lay-group__caret {
+  transform: rotate(90deg);
+}
+
+/* Advanced ----------------------------------------------------------- */
+
+.cubolt-lay-adv {
+  gap: 5px;
+}
+
+.cubolt-lay-adv__row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.cubolt-lay-adv__row > span {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

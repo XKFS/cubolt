@@ -1,0 +1,43 @@
+appId: dev.cubolt.studio
+productName: Cubolt
+copyright: Copyright © 2026 Cubolt
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/**/*
+  - renderer/**/*
+  - build/icon.ico
+  - package.json
+
+extraMetadata:
+  main: dist/main.cjs
+
+asar: true
+npmRebuild: false
+
+fileAssociations:
+  - ext: cubolt
+    name: Cubolt Project
+    description: Cubolt website project
+    role: Editor
+
+# Windows first. macOS (dmg) and Linux (AppImage/deb) targets are deliberately
+# left out until the macOS/Linux platform pass.
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Cubolt
+  artifactName: ${productName}-${version}-Setup.${ext}

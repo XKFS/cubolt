@@ -1,0 +1,38 @@
+# deps
+node_modules/
+
+# builds
+dist/
+*.tsbuildinfo
+
+# desktop build artefacts
+apps/desktop/renderer/
+apps/desktop/release/
+
+# vite / caches
+.vite/
+.cache/
+
+# env
+.env
+.env.local
+.env.*.local
+
+# logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# editor
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# local-only working files (not part of the published repo)
+agents/
+AGENTS.md
+demo-ui/

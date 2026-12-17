@@ -1,0 +1,588 @@
+@import './features/layout.css';
+@import './features/typography.css';
+@import './features/spacing.css';
+@import './features/gradient.css';
+
+/*
+ * Shared chrome for the feature panels.
+ *
+ * The prototype supplied its own copies of the core field, colour and segmented
+ * control styles. They are scoped to the feature host so the border/radius and
+ * other real-editor widgets keep the stock GrapesJS look.
+ */
+
+.cubolt-feature-property {
+  float: none;
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+}
+
+.cubolt-feature-property > .gjs-sm-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.cubolt-feature-property > .gjs-fields {
+  display: flex;
+  min-width: 0;
+}
+
+.cubolt-feature-property--sector,
+.cubolt-feature-property--spacing,
+.cubolt-feature-property--gradient {
+  display: block;
+}
+
+.cubolt-feature-property--sector > .gjs-sm-label {
+  display: none;
+}
+
+/* The widgets replace a whole slice of a stock sector, so keep their name as a
+   quiet heading (Spacing under Dimension). Gradient draws its own button, so its
+   stock label is hidden. */
+.cubolt-feature-property--spacing > .gjs-sm-label {
+  display: flex;
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.cubolt-feature-property--gradient > .gjs-sm-label {
+  display: none;
+}
+
+.cubolt-feature-host {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Shared control scale ----------------------------------------------- */
+
+/*
+ * One scale for every feature panel. Rows, labels, fields and option buttons
+ * all read these values, so the left edge of each control lines up down the
+ * whole pane and every sector has the same rhythm.
+ */
+:root {
+  --cb-label-w: 62px; /* label column */
+  --cb-gap: 8px; /* label-to-control and row-to-row gap */
+  --cb-control-h: 27px; /* single-line fields and buttons */
+  --cb-radius: var(--radius); /* fields, stage boxes */
+  --cb-radius-sm: 5px; /* buttons, tabs, chips */
+  --cb-active: #4f4f4f; /* selected button background */
+}
+
+/* Label + control row. */
+.cb-row {
+  display: grid;
+  grid-template-columns: var(--cb-label-w) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--cb-gap);
+  min-width: 0;
+  min-height: var(--cb-control-h);
+}
+
+.cb-row__label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cb-row__field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.cb-row__field > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Rows whose control wraps onto a second line keep the label on the first. */
+.cb-row--top {
+  align-items: start;
+}
+
+.cb-row--top > .cb-row__label {
+  padding-top: 7px;
+}
+
+.cb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cb-gap);
+  min-width: 0;
+}
+
+/* Segmented option buttons, shared by every widget. */
+.cb-seg {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.cb-seg--2,
+.cb-seg--3,
+.cb-seg--4,
+.cb-seg--5,
+.cb-seg--7 {
+  display: grid;
+  gap: 4px;
+}
+
+.cb-seg--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cb-seg--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cb-seg--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.cb-seg--5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.cb-seg--7 {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.cb-seg__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: var(--cb-control-h);
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--cb-radius-sm);
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.cb-seg--5 .cb-seg__btn,
+.cb-seg--7 .cb-seg__btn {
+  padding: 0 2px;
+}
+
+.cb-seg__btn svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+
+.cb-seg__btn:hover:not(:disabled) {
+  border-color: var(--cb-active);
+  background: var(--panel-3);
+  color: var(--text);
+}
+
+.cb-seg__btn.is-active,
+.cb-seg__btn.is-active:hover:not(:disabled) {
+  border-color: var(--cb-active);
+  background: var(--cb-active);
+  color: var(--text);
+}
+
+.cb-seg__btn:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 1px;
+}
+
+/* Quiet supporting text under a widget. */
+.cb-hint {
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+/* Fields ------------------------------------------------------------- */
+
+.cubolt-feature-host .gjs-field {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  height: 27px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.cubolt-feature-host .gjs-field:focus-within {
+  border-color: #5b6b82;
+}
+
+.cubolt-feature-host .gjs-field input,
+.cubolt-feature-host .gjs-field select,
+.cubolt-feature-host .gjs-field textarea {
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  color: var(--text);
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: 11.5px;
+}
+
+/* Stock GrapesJS stretches every field control to 100%. Unit fields put a
+   select and a spinner beside the number, so the number must yield space. */
+.cubolt-feature-host .gjs-field > input,
+.cubolt-feature-host .gjs-field > textarea {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.cubolt-feature-host .gjs-field input::placeholder,
+.cubolt-feature-host .gjs-field textarea::placeholder {
+  color: #6f6f6f;
+}
+
+.cubolt-feature-host .gjs-field--select {
+  position: relative;
+}
+
+.cubolt-feature-host .gjs-field--select select {
+  width: 100%;
+  padding-right: 24px;
+  appearance: none;
+  font-family: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.cubolt-feature-host .gjs-field--select::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  width: 4px;
+  height: 4px;
+  border-right: 1px solid var(--muted);
+  border-bottom: 1px solid var(--muted);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+.cubolt-field {
+  position: relative;
+}
+
+.cubolt-field__unit {
+  flex: none;
+  width: 48px;
+  padding: 0 2px 0 5px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  outline: none;
+  background: var(--field);
+  color: var(--muted);
+  font-size: 10.5px;
+  appearance: none;
+  cursor: pointer;
+}
+
+/* Higher specificity than stock `.gjs-field select { width: 100% }`. */
+.cubolt-feature-host .gjs-field > select.cubolt-field__unit {
+  flex: none;
+  width: 48px;
+  border-radius: 0;
+}
+
+/* Paired rows (size/height) only get half the panel, so trim the furniture
+   around the number to keep the value readable. */
+.cubolt-feature-host .ty-row--pair .gjs-field > select.cubolt-field__unit {
+  width: 34px;
+  padding: 0 1px 0 4px;
+}
+
+.ty-row--pair .cubolt-field__spin {
+  width: 12px;
+}
+
+.cubolt-feature-host .ty-row--pair .gjs-field input {
+  padding: 0 5px;
+}
+
+.cubolt-field__unit:hover {
+  color: var(--text);
+}
+
+.cubolt-field__spin {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 15px;
+  border-left: 1px solid var(--border);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.cubolt-field:hover .cubolt-field__spin,
+.cubolt-field:focus-within .cubolt-field__spin {
+  opacity: 1;
+}
+
+.cubolt-field__spin button {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--faint);
+}
+
+.cubolt-field__spin button:hover {
+  background: var(--panel-3);
+  color: var(--text);
+}
+
+.cubolt-field__spin svg {
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: auto;
+}
+
+/* Row chrome ------------------------------------------------------- */
+
+.cubolt-feature-host .gjs-fields {
+  min-width: 0;
+}
+
+/* Layout rows reuse the style-manager clear affordance. Stock GrapesJS only
+   sizes it, so give it the prototype's quiet, reveal-on-hover treatment. */
+.cubolt-feature-host .gjs-sm-clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity 120ms ease,
+    color 120ms ease;
+}
+
+.cubolt-feature-host .cubolt-lay-row:hover .gjs-sm-clear,
+.cubolt-feature-host .gjs-sm-clear:focus-visible {
+  opacity: 1;
+}
+
+.cubolt-feature-host .gjs-sm-clear:hover {
+  background: #4a4a4a;
+  color: var(--text);
+}
+
+/* Colour ------------------------------------------------------------- */
+
+.cubolt-color {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cubolt-color .gjs-field {
+  flex: 1;
+}
+
+.cubolt-color__swatch {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 27px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background-color: var(--swatch, transparent);
+  background-image:
+    linear-gradient(45deg, #2a2a2a 25%, transparent 25%),
+    linear-gradient(-45deg, #2a2a2a 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #2a2a2a 75%),
+    linear-gradient(-45deg, transparent 75%, #2a2a2a 75%);
+  background-size: 10px 10px;
+  background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.cubolt-color__swatch::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  background: var(--swatch, transparent);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+
+.cubolt-color__swatch.is-translucent::after {
+  inset: 3px;
+  border-radius: 3px;
+}
+
+.cubolt-color__swatch input[type='color'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* Segments, ranges and notes ---------------------------------------- */
+
+.cubolt-segment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.cubolt-segment__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: var(--cb-control-h);
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--cb-radius-sm);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.cubolt-segment__btn:hover {
+  border-color: #4f4f4f;
+  background: var(--panel-3);
+  color: var(--text);
+}
+
+.cubolt-segment__btn.is-active {
+  border-color: #4f4f4f;
+  background: #4f4f4f;
+  color: var(--text);
+}
+
+.cubolt-segment__btn svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+.cubolt-segment--grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.cubolt-segment--grid-3 .cubolt-segment__btn {
+  padding: 0 4px;
+  font-size: 10px;
+}
+
+.cubolt-range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cubolt-range input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  margin: 0;
+  background: var(--border);
+  border-radius: 999px;
+  outline: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.cubolt-range input[type='range']::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  appearance: none;
+  cursor: grab;
+}
+
+.cubolt-range input[type='range']::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  cursor: grab;
+}
+
+.cubolt-range .gjs-field {
+  flex: none;
+  width: 52px;
+}
+
+.cubolt-range .gjs-field input {
+  padding: 0 4px;
+  text-align: center;
+}
+
+.cubolt-note {
+  margin: 0;
+  padding: 4px 6px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.is-scrubbing,
+.is-scrubbing * {
+  user-select: none !important;
+}

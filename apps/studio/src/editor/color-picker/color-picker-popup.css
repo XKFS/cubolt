@@ -1,0 +1,680 @@
+/*
+ * Color picker popup. Everything is scoped under .cp-popup so it cannot leak into the editor.
+ *
+ * Geometry "Blueprint v4" (compact). Every number below adds up. Sizes
+ * include borders (border-box everywhere).
+ *
+ *   Shell        272 x 294   (1px border, 270 x 292 inside)
+ *   Vertical     29 top bar + 224 middle + 39 value bar          = 292
+ *   Middle       184 stage + 86 palette (1px border + 85)        = 270
+ *   Stage        8px padding -> 168 x 208 work area
+ *   Stage stack  168 visual zone + 6 + 14 track + 6 + 14 track   = 208
+ *   Track row    132 track + 8 gap + 28 number box               = 168
+ *   Slider row   12 label + 8 + 112 track + 8 + 28 number box    = 168
+ *   Palette      8 + (3 x 20 + 2 x 4) + 9 = 85 wide
+ *                11 + (8 x 20 + 7 x 6) + 11 = 224 tall
+ *   Value bar    8 + 20 swatch + 4 + 50 + 4 + 80 + 4 + 92 + 8    = 270
+ *
+ * The picker canvases are 6px larger than the 168px visual zone on every side
+ * (see --cp-bleed) so selection markers on the edge are never clipped.
+ * The matching numbers in color-picker-popup.js are ZONE, BLEED, RING_*,
+ * BOX_HALF, TRIANGLE_R and DISC_R.
+ */
+
+.cp-popup {
+  /* Cubolt studio palette (see styles/app.css) */
+  --cp-bg-shell: var(--panel, #212121);
+  --cp-bg-field: var(--panel-2, #212121);
+  --cp-border-outer: var(--border, #3a3a3a);
+  --cp-border-control: var(--border, #3a3a3a);
+  --cp-border-hover: #4f4f4f;
+  --cp-border-swatch: var(--border, #3a3a3a);
+  --cp-text: var(--text, #dfdfdf);
+  --cp-text-muted: var(--muted, #afafaf);
+  --cp-accent: var(--accent, #ff6a00);
+  --cp-font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --cp-font-mono: ui-monospace, monospace;
+  --cp-zone: 168px;
+  --cp-bleed: 6px;
+  --cp-radius: 10px;
+  --cp-radius-sm: 4px;
+
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10000;
+  width: 272px;
+  height: 294px;
+  font-family: var(--cp-font);
+  color: var(--cp-text);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-font-smoothing: antialiased;
+  animation: cp-pop 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.cp-popup[hidden] {
+  display: none;
+}
+.cp-popup,
+.cp-popup * {
+  box-sizing: border-box;
+}
+
+@keyframes cp-pop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* Reset host-page styles that would change the exact sizes */
+.cp-popup input,
+.cp-popup button {
+  margin: 0;
+  padding: 0;
+  border: none;
+  font-family: inherit;
+  background-color: transparent;
+}
+
+/* The studio stylesheet paints buttons on hover; keep the picker's own look. */
+.cp-popup .tool-btn:hover:not(:disabled),
+.cp-popup .mode-btn:hover:not(:disabled) {
+  background-color: transparent;
+}
+
+/* The popup is user-select:none; typing in the value boxes must still work (Safari) */
+.cp-popup input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.cp-popup .studio-shell {
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--cp-border-outer);
+  background-color: var(--cp-bg-shell);
+  border-radius: var(--cp-radius);
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.6),
+    0 2px 6px rgba(0, 0, 0, 0.35),
+    0 14px 34px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Top bar (29px): [eyedropper] [...]  <->  the five mode buttons          */
+/* ---------------------------------------------------------------------- */
+.cp-popup .top-bar {
+  height: 29px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--cp-border-outer);
+  flex-shrink: 0;
+}
+
+/* Both bars are 22px tall so swapping between them never shifts the layout */
+.cp-popup .tool-bar,
+.cp-popup .mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 22px;
+}
+
+.cp-popup .tool-bar[hidden],
+.cp-popup .mode-bar[hidden] {
+  display: none;
+}
+
+.cp-popup .mode-bar {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.cp-popup .mode-icon {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.cp-popup .tool-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--cp-radius-sm);
+  color: #ffffffaf;
+}
+
+.cp-popup .tool-btn:hover:not(:disabled) {
+  color: #ffffff;
+}
+
+.cp-popup .tool-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.cp-popup .mode-btn {
+  position: relative;
+  flex: 1 1 0%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--cp-radius-sm);
+  color: #ffffff4f;
+}
+
+.cp-popup .mode-btn:hover:not(.active) {
+  color: #ffffffaf;
+}
+
+.cp-popup .mode-btn.active {
+  color: #ffffff;
+}
+
+.cp-popup .tool-btn:focus-visible,
+.cp-popup .mode-btn:focus-visible {
+  outline: 1px solid var(--cp-accent);
+  outline-offset: 1px;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Middle row (224px): stage on the left, palette on the right             */
+/* ---------------------------------------------------------------------- */
+.cp-popup .stage-row {
+  height: 224px;
+  display: flex;
+  flex-shrink: 0;
+}
+
+/* 184 x 224 with 8px padding -> 168 x 208 work area */
+.cp-popup #pickerStage {
+  width: 184px;
+  height: 224px;
+  padding: 8px;
+  flex-shrink: 0;
+}
+
+.cp-popup .picker-view {
+  display: none;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+}
+
+.cp-popup .picker-view.active {
+  display: flex;
+}
+
+/* Identical 168 x 168 footprint in modes 1-4 */
+.cp-popup .visual-zone {
+  position: relative;
+  width: var(--cp-zone);
+  height: var(--cp-zone);
+  align-self: center;
+  flex-shrink: 0;
+}
+
+.cp-popup .interactive-canvas {
+  position: absolute;
+  top: calc(var(--cp-bleed) * -1);
+  left: calc(var(--cp-bleed) * -1);
+  width: calc(var(--cp-zone) + var(--cp-bleed) * 2);
+  height: calc(var(--cp-zone) + var(--cp-bleed) * 2);
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Tracks: 6px pill rail, 12px solid thumb filled with the colour it picks  */
+/* ---------------------------------------------------------------------- */
+.cp-popup .track-stack {
+  position: relative; /* paints above the canvas bleed */
+  z-index: 1;
+  width: 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cp-popup .track-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 168px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.cp-popup .cp-track {
+  position: relative;
+  width: 132px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  touch-action: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+/* A 6px rail is hard to hit: stretch the grab area to the full 14px row */
+.cp-popup .cp-track::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.cp-popup .track-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+}
+
+.cp-popup .cp-thumb {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1px #ffffff, 0 1px 4px 1px rgba(0, 0, 0, 0.55);
+  transition: box-shadow 0.07s ease;
+  pointer-events: none;
+}
+
+.cp-popup .cp-track:active .cp-thumb {
+  box-shadow: 0 0 0 2px #ffffff, 0 1px 5px 1px rgba(0, 0, 0, 0.6);
+}
+
+.cp-popup .hue-gradient {
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+
+/* Checkerboard behind anything that can be transparent */
+.cp-popup .checkerboard {
+  background-color: #1b1b1b;
+  background-image:
+    linear-gradient(45deg, #2a2a2a 25%, transparent 25%),
+    linear-gradient(-45deg, #2a2a2a 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #2a2a2a 75%),
+    linear-gradient(-45deg, transparent 75%, #2a2a2a 75%);
+  background-size: 6px 6px;
+  background-position: 0 0, 0 3px, 3px -3px, -3px 0;
+}
+
+/* Number box next to a track: 28 x 14, no fill */
+.cp-popup .num-box {
+  width: 28px;
+  height: 14px;
+  padding: 0 3px;
+  border: 1px solid var(--cp-border-control);
+  border-radius: 3px;
+  background-color: transparent;
+  font-family: var(--cp-font-mono);
+  font-size: 10px;
+  line-height: 12px;
+  text-align: right;
+  color: var(--cp-text);
+  flex-shrink: 0;
+}
+
+.cp-popup .num-box:hover {
+  border-color: var(--cp-border-hover);
+}
+
+.cp-popup .num-box:focus {
+  outline: none;
+  border-color: var(--cp-accent);
+}
+
+.cp-popup input[type="number"]::-webkit-inner-spin-button,
+.cp-popup input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.cp-popup input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Mode 5: channel sliders                                                 */
+/* 12 label + 8 + 112 track + 8 + 28 number box = 168                      */
+/* ---------------------------------------------------------------------- */
+.cp-popup #view-sliders {
+  justify-content: center;
+  gap: 16px;
+}
+
+.cp-popup #sliders-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cp-popup .space-tabs {
+  display: flex;
+  align-self: center;
+  height: 22px;
+  border: 1px solid var(--cp-border-control);
+  border-radius: var(--cp-radius-sm);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.cp-popup .slider-space-btn {
+  width: 44px;
+  padding: 0;
+  border: none;
+  border-right: 1px solid var(--cp-border-control);
+  border-radius: 0;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--cp-text-muted);
+}
+
+.cp-popup .slider-space-btn:last-child {
+  border-right: none;
+}
+
+.cp-popup .slider-space-btn:hover:not(.active) {
+  background-color: var(--panel-3, #2a2a2a);
+  color: var(--cp-text);
+}
+
+.cp-popup .slider-space-btn.active {
+  background-color: var(--cp-border-hover);
+  color: var(--cp-text);
+}
+
+.cp-popup .slider-space-btn:focus-visible {
+  outline: 1px solid var(--cp-accent);
+  outline-offset: -2px;
+}
+
+.cp-popup .slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 168px;
+  height: 14px;
+}
+
+.cp-popup .slider-row .cp-track {
+  width: 112px;
+}
+
+.cp-popup .slider-label {
+  width: 12px;
+  font-size: 9px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--cp-text-muted);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Palette: 86 x 224, fixed 3 x 8 grid of 20px swatches, never scrolls     */
+/* ---------------------------------------------------------------------- */
+.cp-popup .palette {
+  width: 86px;
+  height: 224px;
+  padding: 11px 9px 11px 8px;
+  border-left: 1px solid var(--cp-border-outer);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.cp-popup .palette-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 20px);
+  grid-template-rows: repeat(8, 20px);
+  column-gap: 4px;
+  row-gap: 6px;
+}
+
+.cp-popup .palette-swatch {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--cp-border-swatch);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.cp-popup .palette-swatch-fill {
+  position: absolute;
+  inset: 0;
+}
+
+.cp-popup .palette-swatch:hover:not(:disabled):not(.empty) {
+  border-color: var(--cp-text);
+  transform: scale(1.06);
+}
+
+/* The ring sits outside the clipped swatch, so draw it with a shadow instead */
+.cp-popup .palette-swatch.selected {
+  overflow: visible;
+  box-shadow: 0 0 0 1px var(--cp-bg-shell), 0 0 0 2px var(--cp-text);
+}
+
+.cp-popup .palette-swatch:focus-visible {
+  outline: 1px solid var(--cp-accent);
+  outline-offset: 1px;
+}
+
+.cp-popup .palette-swatch.empty {
+  background: transparent;
+  border: 1px dashed #383838;
+  cursor: default;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Value bar (39px): preview swatch + HEX / RGB / HSL fields               */
+/* ---------------------------------------------------------------------- */
+.cp-popup .value-bar {
+  height: 39px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-top: 1px solid var(--cp-border-outer);
+  background-color: var(--cp-bg-shell);
+  flex-shrink: 0;
+}
+
+.cp-popup .color-swatch {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--cp-border-swatch);
+  border-radius: 3px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.cp-popup .color-swatch-fill {
+  position: absolute;
+  inset: 0;
+}
+
+.cp-popup .value-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--cp-border-control);
+  border-radius: var(--cp-radius-sm);
+  background-color: var(--cp-bg-field);
+  cursor: text;
+  flex-shrink: 0;
+}
+
+.cp-popup .value-field:hover {
+  border-color: var(--cp-border-hover);
+}
+
+.cp-popup .value-field-hex { width: 50px; }
+.cp-popup .value-field-rgb { width: 80px; }
+.cp-popup .value-field-hsl { width: 92px; }
+
+.cp-popup .value-field:focus-within {
+  border-color: var(--cp-accent);
+}
+
+.cp-popup .value-field.invalid {
+  border-style: dashed;
+  border-color: var(--cp-accent);
+}
+
+.cp-popup .value-field.invalid .value-input {
+  color: var(--cp-text-muted);
+}
+
+/* The format tag sits on the field's top border so it costs no width or height */
+.cp-popup .value-tag {
+  position: absolute;
+  top: -5px;
+  left: 3px;
+  padding: 0 2px;
+  font-size: 7px;
+  line-height: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--cp-text-muted);
+  background-color: var(--cp-bg-shell);
+  pointer-events: none;
+}
+
+.cp-popup .value-input {
+  flex: 1 1 0%;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  outline: none;
+  background-color: transparent;
+  font-family: var(--cp-font-mono);
+  font-size: 9px;
+  letter-spacing: -0.01em;
+  color: var(--cp-text);
+}
+
+.cp-popup .font-mono-code {
+  font-family: var(--cp-font-mono);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Precision eyedropper overlay (frozen screen capture + pixel loupe)      */
+/* ---------------------------------------------------------------------- */
+.cp-popup .eye-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: hidden;
+  background-color: #121212;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.cp-popup .eye-overlay[hidden] {
+  display: none;
+}
+
+.cp-popup .eye-frame {
+  position: absolute;
+  display: block;
+}
+
+.cp-popup .eye-mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  border: 1px solid #ffffff;
+  box-shadow: 0 0 0 1px #000000, inset 0 0 0 1px #000000;
+  pointer-events: none;
+}
+
+.cp-popup .eye-loupe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background-color: var(--cp-bg-shell);
+  border: 1px solid var(--cp-border-swatch);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.cp-popup .eye-loupe-canvas {
+  display: block;
+  width: 136px;
+  height: 136px;
+}
+
+.cp-popup .eye-loupe-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--cp-border-outer);
+  font-size: 10px;
+  color: var(--cp-text);
+}
+
+.cp-popup .eye-loupe-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cp-popup .eye-loupe-swatch {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--cp-border-swatch);
+  border-radius: 2px;
+}
+
+.cp-popup .eye-loupe-meta {
+  color: #a3a3a3;
+}
+
+.cp-popup .eye-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 6px 10px;
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+  color: #d4d4d4;
+  background-color: rgba(33, 33, 33, 0.94);
+  border: 1px solid var(--cp-border-outer);
+  border-radius: 6px;
+  pointer-events: none;
+}
