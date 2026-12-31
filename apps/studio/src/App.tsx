@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CodePanel } from './code/CodePanel';
 import { useDesktopProject } from './desktop/useDesktopProject';
 import { useEditor } from './editor/useEditor';
+import { InspectorSearch } from './editor/InspectorSearch';
 import { isHtmlPage } from './editor/site-import';
 import { FileExplorer } from './files/FileExplorer';
 import { FileView } from './files/FileView';
@@ -9,10 +10,19 @@ import { PROJECT_TAB_ID, useFileWorkspace } from './files/useFileWorkspace';
 import { PagesPanel } from './pages/PagesPanel';
 import { readComponentLink, readPageEntries } from './pages/page-model';
 import { AppMenu } from './chrome/AppMenu';
+import { FileMenu } from './chrome/FileMenu';
 import { Sidebar } from './chrome/Sidebar';
 import type { SidebarHandle, SidebarSectionId } from './chrome/Sidebar';
 import { TabStrip } from './chrome/TabStrip';
-import { PlayIcon, RedoIcon, RevealInFileManagerIcon, UndoIcon } from './chrome/icons';
+import {
+  EditorIcon,
+  PlayIcon,
+  ProjectManagerIcon,
+  RedoIcon,
+  RefreshIcon,
+  RevealInFileManagerIcon,
+  UndoIcon,
+} from './chrome/icons';
 import { openInFileManagerLabel } from './chrome/platform';
 import { HomeScreen } from './home/HomeScreen';
 import { useRecentItems } from './home/useRecentItems';
@@ -21,9 +31,15 @@ import { GitPanel } from './git/GitPanel';
 
 type ViewMode = 'design' | 'code' | 'dual';
 type DualLayout = 'side' | 'stack';
+type InspectorTab = 'style' | 'settings';
 
-const SIDE_MIN_WIDTH = 320;
+const SIDE_MIN_WIDTH = 300;
 const SIDE_MAX_WIDTH = 1100;
+
+const INSPECTOR_TABS: { id: InspectorTab; label: string }[] = [
+  { id: 'style', label: 'Style' },
+  { id: 'settings', label: 'Settings' },
+];
 
 const DEVICES = [
   { id: 'desktop', label: 'Desktop' },
@@ -64,13 +80,15 @@ export function App() {
   const [preview, setPreview] = useState(false);
   const [toast, setToast] = useState('');
   const [sideWidth, setSideWidth] = useState(SIDE_MIN_WIDTH);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('style');
   const [stackHeight, setStackHeight] = useState(360);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'app' | 'file' | null>(null);
   const [managerOpen, setManagerOpen] = useState(true);
   const [managerActive, setManagerActive] = useState(false);
   const [hasSession, setHasSession] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const designPanelRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<SidebarHandle>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
@@ -209,6 +227,25 @@ export function App() {
     editor.on('component:selected', onSelected);
     return () => editor.off('component:selected', onSelected);
   }, [editor, revealLeft]);
+
+  // Keep the topbar device switcher in step when the Selector card's
+  // breakpoint tabs (or any other editor surface) change the device.
+  useEffect(() => {
+    if (!editor) return;
+    const api = editor as unknown as { getDevice?: () => unknown };
+    const onDevice = (next?: { id?: string; get?: (key: string) => unknown }) => {
+      const id =
+        next?.id ||
+        (next?.get?.('id') as string) ||
+        (api.getDevice?.() as string) ||
+        'desktop';
+      setDevice(id);
+    };
+    editor.on('device:select', onDevice as never);
+    const current = api.getDevice?.();
+    if (typeof current === 'string' && current) setDevice(current);
+    return () => editor.off('device:select', onDevice as never);
+  }, [editor]);
 
   // The canvas host stays mounted in every view so GrapesJS keeps its DOM.
   // Coming back from a hidden stage or the project manager needs a re-measure.
@@ -380,9 +417,9 @@ export function App() {
     <div className={`app ${desktop.isDesktop && desktop.platform === 'win32' ? 'has-window-controls' : ''}`}>
       <header className="topbar">
         <AppMenu
-          open={menuOpen}
-          onToggle={() => setMenuOpen((value) => !value)}
-          onClose={() => setMenuOpen(false)}
+          open={openMenu === 'app'}
+          onToggle={() => setOpenMenu((menu) => (menu === 'app' ? null : 'app'))}
+          onClose={() => setOpenMenu(null)}
           isDesktop={desktop.isDesktop}
           platform={desktop.platform}
           projectPath={desktop.filePath}
@@ -402,6 +439,23 @@ export function App() {
           }}
           onAbout={desktop.showAbout}
           onQuit={desktop.quit}
+        />
+
+        <FileMenu
+          open={openMenu === 'file'}
+          onToggle={() => setOpenMenu((menu) => (menu === 'file' ? null : 'file'))}
+          onClose={() => setOpenMenu(null)}
+          isDesktop={desktop.isDesktop}
+          projectDirty={desktop.dirty}
+          folderName={files.rootName}
+          onNewProject={() => void startNewProject()}
+          onOpenProject={() => void openProject()}
+          onOpenFolder={() => void openFolderFromHome()}
+          onCloseFolder={() => void files.closeFolder()}
+          onSave={() => void desktop.save(false)}
+          onSaveAs={() => void desktop.save(true)}
+          onExport={() => void desktop.exportProject()}
+          onPublish={() => setPublishOpen(true)}
         />
 
         <div className="topbar-actions">
@@ -461,6 +515,7 @@ export function App() {
                 {DEVICES.map((item) => (
                   <button
                     key={item.id}
+                    data-device={item.id}
                     className={device === item.id ? 'active' : ''}
                     onClick={() => selectDevice(item.id)}
                   >
@@ -654,18 +709,61 @@ export function App() {
           <div className="splitter splitter-h" onPointerDown={startStackResize} />
 
           <section className="pane-right">
-            <div className={`design-panel ${view === 'design' ? '' : 'is-hidden'}`}>
-              <div className="manager-section">
-                <h3>Selectors</h3>
-                <div ref={selectorsHost} />
+            <div className={`cb-inspector ${view === 'design' ? '' : 'is-hidden'}`}>
+              <div className="cb-inspector__tabs">
+                <div className="cb-tabs cb-tabs--fill" role="tablist" aria-label="Inspector">
+                  {INSPECTOR_TABS.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      className="cb-tab"
+                      aria-selected={inspectorTab === tab.id}
+                      onClick={() => setInspectorTab(tab.id)}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="manager-section">
-                <h3>Styles</h3>
-                <div ref={stylesHost} />
-              </div>
-              <div className="manager-section">
-                <h3>Attributes</h3>
-                <div ref={traitsHost} />
+
+              <InspectorSearch panelRef={designPanelRef} onSelectTab={setInspectorTab} />
+
+              <div className="design-panel cb-inspector__scroll" ref={designPanelRef}>
+                <div className="cb-inspector__pane" data-inspector-pane="style" hidden={inspectorTab !== 'style'}>
+                  <section className="cb-group is-open cb-inspector__selector">
+                    <div className="cb-group__head">
+                      <span className="cb-group__toggle">Selector</span>
+                      <div className="cb-group__tools">
+                        <button
+                          type="button"
+                          className="cb-iconbtn"
+                          data-selector-reset
+                          title="Reset state"
+                          aria-label="Reset state"
+                        >
+                          <RefreshIcon />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="cb-group__body">
+                      <div ref={selectorsHost} />
+                      <div data-selector-state-host />
+                    </div>
+                  </section>
+                  <div className="cb-inspector__styles" ref={stylesHost} />
+                </div>
+
+                <div className="cb-inspector__pane" data-inspector-pane="settings" hidden={inspectorTab !== 'settings'}>
+                  <section className="cb-group is-open cb-inspector__attributes">
+                    <div className="cb-group__head">
+                      <span className="cb-group__toggle">Attributes</span>
+                    </div>
+                    <div className="cb-group__body">
+                      <div ref={traitsHost} />
+                    </div>
+                  </section>
+                </div>
               </div>
             </div>
 
@@ -742,6 +840,33 @@ export function App() {
         publish={desktop.publishProject}
       />
 
+      <nav className="workspace-nav" aria-label="Workspace">
+        <div className="workspace-nav-group" role="tablist" aria-label="Workspace">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={managerActive}
+            className={`status-nav-btn ${managerActive ? 'active' : ''}`}
+            title="Project Manager (Ctrl+Shift+H)"
+            onClick={openManager}
+          >
+            <ProjectManagerIcon />
+            <span>Project Manager</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!managerActive}
+            className={`status-nav-btn ${managerActive ? '' : 'active'}`}
+            title="Editor"
+            onClick={showEditor}
+          >
+            <EditorIcon />
+            <span>Editor</span>
+          </button>
+        </div>
+      </nav>
+
       <footer className="statusbar">
         {managerActive ? (
           <>
@@ -769,7 +894,7 @@ export function App() {
             {desktop.dirty ? 'unsaved changes' : desktop.filePath ? 'saved' : 'not saved'}
           </span>
         )}
-        <span className="status-item muted">
+        <span className="status-item muted statusbar-hint">
           {managerActive
             ? `Project manager · ${recent.items.length} recent item${recent.items.length === 1 ? '' : 's'}`
             : projectActive

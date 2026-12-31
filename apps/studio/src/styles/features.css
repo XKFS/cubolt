@@ -1,7 +1,11 @@
+@import './features/cards.css';
 @import './features/layout.css';
 @import './features/typography.css';
+@import './features/size.css';
 @import './features/spacing.css';
 @import './features/gradient.css';
+@import './features/decoration.css';
+@import './features/selector.css';
 
 /*
  * Shared chrome for the feature panels.
@@ -86,7 +90,7 @@
 }
 
 /* Label + control row. */
-.cb-row {
+.feat-row {
   display: grid;
   grid-template-columns: var(--cb-label-w) minmax(0, 1fr);
   align-items: center;
@@ -95,7 +99,7 @@
   min-height: var(--cb-control-h);
 }
 
-.cb-row__label {
+.feat-row__label {
   min-width: 0;
   overflow: hidden;
   color: var(--muted);
@@ -105,27 +109,27 @@
   white-space: nowrap;
 }
 
-.cb-row__field {
+.feat-row__field {
   display: flex;
   align-items: center;
   min-width: 0;
 }
 
-.cb-row__field > * {
+.feat-row__field > * {
   flex: 1 1 auto;
   min-width: 0;
 }
 
 /* Rows whose control wraps onto a second line keep the label on the first. */
-.cb-row--top {
+.feat-row--top {
   align-items: start;
 }
 
-.cb-row--top > .cb-row__label {
+.feat-row--top > .feat-row__label {
   padding-top: 7px;
 }
 
-.cb-rows {
+.feat-rows {
   display: flex;
   flex-direction: column;
   gap: var(--cb-gap);
@@ -220,7 +224,7 @@
 }
 
 /* Quiet supporting text under a widget. */
-.cb-hint {
+.feat-hint {
   color: var(--faint);
   font-size: 10.5px;
   line-height: 1.35;
@@ -241,7 +245,7 @@
 }
 
 .cubolt-feature-host .gjs-field:focus-within {
-  border-color: #5b6b82;
+  border-color: var(--line-strong);
 }
 
 .cubolt-feature-host .gjs-field input,
@@ -414,7 +418,7 @@
 }
 
 .cubolt-feature-host .gjs-sm-clear:hover {
-  background: #4a4a4a;
+  background: var(--active);
   color: var(--text);
 }
 
@@ -496,14 +500,14 @@
 }
 
 .cubolt-segment__btn:hover {
-  border-color: #4f4f4f;
+  border-color: var(--active);
   background: var(--panel-3);
   color: var(--text);
 }
 
 .cubolt-segment__btn.is-active {
-  border-color: #4f4f4f;
-  background: #4f4f4f;
+  border-color: var(--active);
+  background: var(--active);
   color: var(--text);
 }
 

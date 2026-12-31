@@ -39,7 +39,7 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: Cubolt
-  artifactName: ${productName}-${version}-Setup.${ext}
+  artifactName: cubolt-${version}-windows-${arch}-setup.${ext}
 
 mac:
   category: public.app-category.developer-tools
@@ -58,7 +58,7 @@ mac:
   identity: "-"
   hardenedRuntime: false
   gatekeeperAssess: false
-  artifactName: ${productName}-${version}-${arch}.${ext}
+  artifactName: cubolt-${version}-macos-${arch}.${ext}
 
 linux:
   icon: build/icon.png
@@ -75,4 +75,4 @@ linux:
     - target: deb
       arch:
         - x64
-  artifactName: ${productName}-${version}-${arch}.${ext}
+  artifactName: cubolt-${version}-linux-x64.${ext}

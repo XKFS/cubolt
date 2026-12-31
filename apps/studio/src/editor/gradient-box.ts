@@ -42,6 +42,7 @@ const GRADIENT_CSS_TYPE = 'cubolt-gradient';
 const GRADIENT_PROPERTY = 'background-image';
 
 interface StyleSectorConfig {
+  id?: string;
   name?: string;
   properties?: unknown[];
 }
@@ -542,15 +543,19 @@ export function gradientControls(editor: Editor) {
 
   // Add the gradient row next to the background colour. The built-in
   // `background` stack remains available for image URLs and repetition.
+  // Custom inspector configs use a dedicated Background sector; stock configs
+  // keep it in Decorations.
   const sectors = editor.StyleManager.getConfig('sectors') as StyleSectorConfig[] | undefined;
-  const decorations = sectors?.find((sector) => sector.name === 'Decorations');
+  const backgroundSector =
+    sectors?.find((sector) => sector.id === 'background' || sector.name === 'Background') ??
+    sectors?.find((sector) => sector.name === 'Decorations');
 
-  if (!decorations?.properties) return;
+  if (!backgroundSector?.properties) return;
 
   const properties: unknown[] = [];
   let inserted = false;
 
-  decorations.properties.forEach((property) => {
+  backgroundSector.properties.forEach((property) => {
     properties.push(property);
 
     if (!inserted && property === 'background-color') {
@@ -560,5 +565,5 @@ export function gradientControls(editor: Editor) {
   });
 
   if (!inserted) properties.push(GRADIENT_PROPERTY_DEFINITION);
-  decorations.properties = properties;
+  backgroundSector.properties = properties;
 }

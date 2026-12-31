@@ -22,10 +22,29 @@ const unitFor = (input: HTMLElement, prop: string) => {
   return select?.value || input.dataset.defaultUnit || '';
 };
 
+// Unit selects include `auto` / `none` for size-like properties, which are
+// values on their own rather than units to append to a number.
+const FLEXIBLE_UNITS = new Set(['auto', 'none']);
+const unitSelectFor = (input: HTMLElement, prop: string) =>
+  input.closest('.gjs-field')?.querySelector<HTMLSelectElement>(`[data-unit-for="${prop}"]`) || null;
+const fallbackUnit = (input: HTMLElement, prop: string) => {
+  const select = unitSelectFor(input, prop);
+  if (select) {
+    const first = [...select.options].find(
+      (option) => option.value && !FLEXIBLE_UNITS.has(option.value),
+    );
+    return first?.value || '';
+  }
+  return input.hasAttribute('data-default-unit') ? input.dataset.defaultUnit || '' : '';
+};
+
 const withUnit = (raw: string, input: HTMLElement, prop: string) => {
   const value = raw.trim();
   if (!value || !NUMERIC.test(value)) return value;
-  const unit = unitFor(input, prop);
+  let unit = unitFor(input, prop);
+  if (!unit || FLEXIBLE_UNITS.has(unit)) unit = fallbackUnit(input, prop);
+  const select = unitSelectFor(input, prop);
+  if (select && FLEXIBLE_UNITS.has(select.value)) select.value = unit;
   return unit ? `${value}${unit}` : value;
 };
 
@@ -67,7 +86,11 @@ export function bindFeatureInteractions(api: FeatureApi) {
         .closest('.cubolt-range')
         ?.querySelector<HTMLInputElement>('[data-range]');
       const numeric = Number.parseFloat(field.value);
-      if (range && Number.isFinite(numeric)) range.value = String(clamp(numeric, 0, 1));
+      if (range && Number.isFinite(numeric)) {
+        const min = Number.parseFloat(range.min);
+        const max = Number.parseFloat(range.max);
+        range.value = String(clamp(numeric, Number.isFinite(min) ? min : 0, Number.isFinite(max) ? max : 1));
+      }
     }
 
     api.syncRows();
@@ -105,8 +128,17 @@ export function bindFeatureInteractions(api: FeatureApi) {
         const input = unit
           .closest('.gjs-field')
           ?.querySelector<HTMLInputElement>(`[data-style-input="${prop}"]`);
-        if (prop && input && NUMERIC.test(input.value.trim())) {
-          api.setStyle(prop, `${input.value.trim()}${unit.value}`);
+        if (prop && input) {
+          const raw = input.value.trim();
+          if (FLEXIBLE_UNITS.has(unit.value)) {
+            input.value = unit.value;
+            api.setStyle(prop, unit.value);
+          } else if (NUMERIC.test(raw)) {
+            api.setStyle(prop, `${raw}${unit.value}`);
+          } else if (FLEXIBLE_UNITS.has(raw.toLowerCase())) {
+            input.value = '0';
+            api.setStyle(prop, `0${unit.value}`);
+          }
         }
         api.syncRows();
         return;
@@ -143,9 +175,19 @@ export function bindFeatureInteractions(api: FeatureApi) {
     return { prop, input, step: Number(button.dataset.step || 1) * direction };
   };
 
+  const numericUnit = (input: HTMLInputElement, prop: string) => {
+    const unit = unitFor(input, prop);
+    if (unit && !FLEXIBLE_UNITS.has(unit)) return unit;
+    const fallback = fallbackUnit(input, prop);
+    const select = unitSelectFor(input, prop);
+    if (select && FLEXIBLE_UNITS.has(select.value)) select.value = fallback;
+    return fallback;
+  };
+
   const setNumeric = (input: HTMLInputElement, prop: string, value: number, opts?: Record<string, unknown>) => {
     input.value = format(value);
-    api.setStyle(prop, `${format(value)}${unitFor(input, prop)}`, opts);
+    const unit = numericUnit(input, prop);
+    api.setStyle(prop, `${format(value)}${unit}`, opts);
   };
 
   panel.addEventListener('click', (event) => {
@@ -220,7 +262,7 @@ export function bindFeatureInteractions(api: FeatureApi) {
       if (next === last) return;
 
       last = next;
-      lastString = `${format(next)}${unitFor(input, prop)}`;
+      lastString = `${format(next)}${numericUnit(input, prop)}`;
       input.value = format(next);
       api.setStyle(prop, lastString, { avoidStore: true });
       emitScrub(input, 'input');

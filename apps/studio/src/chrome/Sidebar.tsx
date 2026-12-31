@@ -43,7 +43,7 @@ const LAYOUT = {
   step: 16,
   collapseAt: 150,
   expandAt: 190,
-  railWidth: 48,
+  railWidth: 38,
   storeKey: 'cubolt.sidebar.layout.v2',
 };
 

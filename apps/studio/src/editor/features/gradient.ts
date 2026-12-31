@@ -388,7 +388,7 @@
     const isLinear = layer.type === 'linear';
     const angle = isLinear ? axis.angle : axis.from;
     const name = isLinear ? 'angle' : 'from';
-    const row = `<div class="cb-row cb-row--top"><span class="cb-row__label">${isLinear ? 'Angle' : 'From'}</span>
+    const row = `<div class="feat-row feat-row--top"><span class="feat-row__label">${isLinear ? 'Angle' : 'From'}</span>
       <div class="gd-row__field gd-angle">
         ${dial(name, angle)}
         <div class="gd-input-wrap">${field(name, String(round(angle, 1)), { className: 'gd-input--num', disabled: rotationLocked })}<span class="gd-suffix">°</span></div>
@@ -415,7 +415,7 @@
         cells.push(`<button type="button" class="gd-pad__cell${active ? ' is-active' : ''}" data-gd-pad="${x},${y}" aria-label="Position at ${x * 50}% ${y * 50}%"></button>`);
       }
     }
-    return `<div class="cb-row"><span class="cb-row__label">Position</span>
+    return `<div class="feat-row"><span class="feat-row__label">Position</span>
       <div class="gd-row__field gd-position">
         <div class="gd-pad" role="group" aria-label="Position">${cells.join('')}</div>
         <div class="gd-xy">
@@ -433,7 +433,7 @@
     let custom = '';
     if (layer.size?.lengths) {
       const lengths = layer.size.lengths;
-      custom = `<div class="cb-row"><span class="cb-row__label">${axis.circle ? 'Radius' : 'Radii'}</span><div class="gd-row__field gd-xy gd-xy--inline">
+      custom = `<div class="feat-row"><span class="feat-row__label">${axis.circle ? 'Radius' : 'Radii'}</span><div class="gd-row__field gd-xy gd-xy--inline">
         ${lengths
           .slice(0, axis.circle ? 1 : 2)
           .map((length, index) => `<label>${field(`size-${index}`, posText(length), { className: 'gd-input--num' })}${unitSelect(`size-unit-${index}`, length.u === 'raw' ? 'px' : length.u, ['px', '%'])}</label>`)
@@ -441,12 +441,12 @@
       </div></div>`;
     }
 
-    return `<div class="cb-row"><span class="cb-row__label">Shape</span><div class="gd-row__field">
+    return `<div class="feat-row"><span class="feat-row__label">Shape</span><div class="gd-row__field">
         <div class="gd-seg" role="group" aria-label="Shape">${['circle', 'ellipse']
           .map((value) => `<button type="button" class="gd-seg__btn${shape === value ? ' is-active' : ''}" data-gd-shape="${value}">${value[0].toUpperCase()}${value.slice(1)}</button>`)
           .join('')}</div>
       </div></div>
-      <div class="cb-row"><span class="cb-row__label">Size</span><div class="gd-row__field"><select class="gd-select" data-gd-field="size-keyword" data-gd-key="size-keyword" aria-label="Size">${options}</select></div></div>
+      <div class="feat-row"><span class="feat-row__label">Size</span><div class="gd-row__field"><select class="gd-select" data-gd-field="size-keyword" data-gd-key="size-keyword" aria-label="Size">${options}</select></div></div>
       ${custom}${positionControls(layer, axis)}`;
   };
 
@@ -544,7 +544,7 @@
 
     const body = moreOpen
       ? `<div class="gd-more__body">
-          <div class="cb-row"><span class="cb-row__label">Blend in</span><div class="gd-row__field gd-blend">
+          <div class="feat-row"><span class="feat-row__label">Blend in</span><div class="gd-row__field gd-blend">
             <select class="gd-select" data-gd-field="space" data-gd-key="space" aria-label="Colour space">${spaceOptions}</select>
             ${polar ? `<select class="gd-select" data-gd-field="hue" data-gd-key="hue" aria-label="Hue method">${hueOptions}</select>` : ''}
           </div></div>
@@ -1424,29 +1424,33 @@
     handleField(fieldElement);
   });
 
-  panel?.addEventListener('change', (event) => {
-    const target = event.target;
+  panel?.addEventListener(
+    'change',
+    (event) => {
+      const target = event.target;
 
-    if (target.closest('[data-gd-picker]')) {
-      renderRoot();
-      return;
-    }
+      if (target.closest('[data-gd-picker]')) {
+        renderRoot();
+        return;
+      }
 
-    const css = target.closest('[data-gd-css]');
-    if (css) {
-      const state = readState();
-      api.setStyle(state.source, css.value.trim());
-      syncCoreField(state.source, css.value.trim());
-      api.syncRows();
-      renderRoot();
-      return;
-    }
+      const css = target.closest('[data-gd-css]');
+      if (css) {
+        const state = readState();
+        api.setStyle(state.source, css.value.trim());
+        syncCoreField(state.source, css.value.trim());
+        api.syncRows();
+        renderRoot();
+        return;
+      }
 
-    const fieldElement = target.closest('[data-gd-field]');
-    if (!fieldElement) return;
-    if (fieldElement.tagName === 'SELECT') handleField(fieldElement);
-    else if (fieldElement.type === 'range') renderRoot();
-  });
+      const fieldElement = target.closest('[data-gd-field]');
+      if (!fieldElement) return;
+      if (fieldElement.tagName === 'SELECT') handleField(fieldElement);
+      else if (fieldElement.type === 'range') renderRoot();
+    },
+    true,
+  );
 
   // Selects a stop without rebuilding the widget (rebuilding while a field is being
   // clicked into would lose the caret): only the highlights and the extras panel change.

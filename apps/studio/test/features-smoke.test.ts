@@ -40,24 +40,30 @@ describe('right pane features', () => {
     const ids = sm.getSectors({ array: true }).map((s: any) => s.getId());
 
     expect(ids).toContain('cubolt-layout');
+    expect(ids).toContain('cubolt-size');
     expect(ids).toContain('cubolt-type');
     expect(ids).not.toContain('general');
     expect(ids).not.toContain('flex');
     expect(ids).not.toContain('typography');
+    expect(ids).not.toContain('dimension');
+    expect(ids).not.toContain('spacing');
+    expect(ids).not.toContain('background');
+    expect(ids).not.toContain('border');
+    expect(ids).not.toContain('decorations');
+    expect(ids).not.toContain('extra');
 
-    const dimension = sm.getSector('dimension');
-    const decorations = sm.getSector('decorations');
+    const decoration = sm.getSector('cubolt-decoration');
     expect(
-      dimension.getProperties().some((p: any) => p.get('property') === 'cubolt-feature-spacing'),
-    ).toBe(true);
-    expect(
-      decorations.getProperties().some((p: any) => p.get('property') === 'cubolt-feature-gradient'),
+      decoration.getProperties().some((p: any) => p.get('property') === 'cubolt-feature-decoration'),
     ).toBe(true);
 
     expect(panel.querySelector('.cubolt-layout')).toBeTruthy();
     expect(panel.querySelector('.ty')).toBeTruthy();
-    expect(panel.querySelector('.sp')).toBeTruthy();
-    expect(panel.querySelector('.gd')).toBeTruthy();
+    expect(panel.querySelector('.sz')).toBeTruthy();
+    // Spacing is nested inside Size, not a standalone sector/widget.
+    expect(panel.querySelector('.sz .sp')).toBeTruthy();
+    expect(panel.querySelector('.dec')).toBeTruthy();
+    expect(panel.querySelector('.gd')).toBeNull();
   });
 
   it('commits a typed value to the selected rule', async () => {
@@ -93,6 +99,46 @@ describe('right pane features', () => {
     unit!.dispatchEvent(new Event('change', { bubbles: true }));
 
     expect(sm.getSelected()?.getStyle?.()['font-size']).toBe('32em');
+  });
+
+  it('drives writing mode, line clamp, variable axes and OpenType', async () => {
+    const sm = editor.StyleManager as any;
+    const title = editor.getWrapper()!.find('.title')[0];
+    editor.select(title);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const styles = () => sm.getSelected()?.getStyle?.() ?? {};
+
+    panel.querySelector<HTMLElement>('[data-ty-group="more"]')!.click();
+
+    panel
+      .querySelector<HTMLButtonElement>('[data-ty-set="writing-mode"][data-value="vertical-rl"]')!
+      .click();
+    expect(styles()['writing-mode']).toBe('vertical-rl');
+
+    const clamp = panel.querySelector<HTMLInputElement>('[data-style-input="line-clamp"]')!;
+    clamp.value = '3';
+    clamp.dispatchEvent(new Event('input', { bubbles: true }));
+    clamp.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(styles()['line-clamp']).toBe('3');
+    expect(styles()['-webkit-line-clamp']).toBe('3');
+
+    const weight = panel.querySelector<HTMLInputElement>('[data-style-input="font-weight"][data-range]')!;
+    weight.value = '650';
+    weight.dispatchEvent(new Event('input', { bubbles: true }));
+    weight.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(styles()['font-weight']).toBe('650');
+
+    const slant = panel.querySelector<HTMLInputElement>('[data-ty-slant-range]')!;
+    slant.value = '-6';
+    slant.dispatchEvent(new Event('input', { bubbles: true }));
+    slant.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(styles()['font-style']).toBe('oblique 6deg');
+
+    const tabular = panel.querySelector<HTMLInputElement>('[data-ty-ot="tabular"]')!;
+    tabular.checked = true;
+    tabular.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(styles()['font-variant-numeric']).toBe('tabular-nums');
   });
 
   afterAll(() => {

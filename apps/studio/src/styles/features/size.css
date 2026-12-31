@@ -1,0 +1,32 @@
+/*
+ * Size card specifics.
+ *
+ * Most of the Size controls (field rows, unit selects, steppers, selects,
+ * tabs, viz diagrams and the nested Object/Spacing groups) are shared kit card
+ * styles in cards.css. Here are the preview stage and ratio sample.
+ */
+
+.sz .sz-prev {
+  height: 84px;
+}
+
+.sz .sz-ratio-box {
+  flex: none;
+  max-width: 100%;
+  background: #bdbdbd;
+  border-radius: 4px;
+}
+
+/* A custom ratio adds a second control under the select: keep the label
+   centred on the select rather than floating between the two fields. */
+.sz .sz-ratio-row {
+  align-items: start;
+}
+
+.sz .sz-ratio-row > .cb-label {
+  padding-top: 7px;
+}
+
+.sz .cb-pad {
+  justify-self: start;
+}

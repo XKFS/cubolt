@@ -2,7 +2,6 @@ import grapesjs from 'grapesjs';
 import type { Editor } from 'grapesjs';
 import { normalizeInlineStyles } from '@cubolt/engine';
 import { SITE_BLOCKS, STARTER_CSS, STARTER_HTML } from './blocks';
-import { borderBoxControls } from './border-box';
 import { createComponentClassName } from './class-first';
 import { ColorPickerPopup } from './color-picker';
 import { installRightPaneFeatures } from './features';
@@ -28,6 +27,52 @@ export interface ManagerMounts {
  * drag/resize suppression keeps working because it re-disables selection and
  * pointer events on its own helper classes.
  */
+/**
+ * Right inspector style sectors: Typography → Layout → Size → Decoration.
+ *
+ * Spacing lives inside Size as a nested collapsible group (there is no
+ * standalone Spacing sector). Decoration owns background, border, outline,
+ * border image, box shadow, text shadow, opacity, transform and transition
+ * (there is no standalone Effects sector). Feature plugins replace Layout,
+ * Typography, Size and Decoration, preserving each sector's position and open
+ * state. Selector is pinned non-collapsible above these as an inspector shell
+ * group (App.tsx).
+ */
+const STYLE_SECTORS = [
+  {
+    id: 'typography',
+    name: 'Typography',
+    open: true,
+    properties: [
+      'font-family',
+      'font-size',
+      'font-weight',
+      'letter-spacing',
+      'color',
+      'line-height',
+      'text-align',
+    ],
+  },
+  {
+    id: 'layout',
+    name: 'Layout',
+    open: true,
+    properties: ['display', 'float', 'position', 'top', 'right', 'left', 'bottom'],
+  },
+  {
+    id: 'size',
+    name: 'Size',
+    open: true,
+    properties: ['width', 'height', 'max-width', 'min-height'],
+  },
+  {
+    id: 'decoration',
+    name: 'Decoration',
+    open: true,
+    properties: ['background-color', 'background', 'border'],
+  },
+];
+
 const CANVAS_TEXT_INTERACTION_CSS = `
 h1, h2, h3, h4, h5, h6, p, span, li, blockquote, figcaption,
 td, th, dt, dd, pre, label, a:not(:empty),
@@ -62,7 +107,6 @@ export function createEditor(container: HTMLElement, mounts: ManagerMounts): Edi
     telemetry: false,
     showOffsets: true,
     showOffsetsSelected: true,
-    plugins: [borderBoxControls],
     canvasCss: CANVAS_TEXT_INTERACTION_CSS,
     // Clean output is class-based. See editor/class-first.ts for the naming
     // policy that makes this safe when a component has no class yet.
@@ -76,8 +120,23 @@ export function createEditor(container: HTMLElement, mounts: ManagerMounts): Edi
     layerManager: { appendTo: mounts.layers },
     // Cubolt replaces the built-in Spectrum popup with the studio colour picker.
     colorPicker: { external: ColorPickerPopup },
-    styleManager: { appendTo: mounts.styles },
-    selectorManager: { appendTo: mounts.selectors },
+    styleManager: { appendTo: mounts.styles, sectors: STYLE_SECTORS },
+    selectorManager: {
+      appendTo: mounts.selectors,
+      // The kit Selector card renders these as state tabs. Pseudo-elements
+      // (::before, ::after, ...) are composed into the rule state by the
+      // selector feature instead of being listed here.
+      states: [
+        { name: 'hover', label: 'Hover' },
+        { name: 'focus', label: 'Focus' },
+        { name: 'active', label: 'Active' },
+        { name: 'visited', label: 'Visited' },
+        { name: 'focus-visible', label: 'Focus-visible' },
+        { name: 'disabled', label: 'Disabled' },
+        { name: 'checked', label: 'Checked' },
+        { name: 'nth-of-type(2n)', label: 'Even/Odd' },
+      ],
+    },
     traitManager: { appendTo: mounts.traits },
     deviceManager: {
       devices: [
@@ -94,7 +153,7 @@ export function createEditor(container: HTMLElement, mounts: ManagerMounts): Edi
   // so the first save already carries page metadata.
   ensurePageMeta(editor as any);
 
-  // The prototype's Layout / Typography / Spacing / Gradient panels are loaded
+  // The kit inspector panels (Layout, Typography, Size, Decoration) are loaded
   // after init so they can bind to the real `.design-panel` host.
   void installRightPaneFeatures(editor);
 

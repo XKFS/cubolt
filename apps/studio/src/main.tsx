@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import '@gjs/styles/scss/main.scss';
 import './styles/app.css';
+import './styles/primitives.css';
 import './styles/features.css';
 import './styles/home.css';
 import { App } from './App';

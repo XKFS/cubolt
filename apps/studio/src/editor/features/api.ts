@@ -34,12 +34,16 @@ export interface FeatureSector {
 
 export interface FeatureApi {
   replaceSectors: (ids: string[], sector: FeatureSector) => void;
+  addSector: (sector: FeatureSector, opts?: { after?: string; open?: boolean }) => void;
   replaceWidget: (name: string, render: RenderFn) => void;
+  getEditor: () => Editor;
   registerNormalizer: (normalize: Normalizer) => void;
   syncRows: () => void;
   getValue: (prop: string, fallback?: string) => string;
   hasValue: (prop: string) => boolean;
   setStyle: (prop: string, value: string, opts?: Record<string, unknown>) => void;
+  /** Write several properties as one patch (one canvas repaint / undo step). */
+  setStyles: (styles: Record<string, string>, opts?: Record<string, unknown>) => void;
   currentSelector: () => string;
   computedValue: (prop: string) => string;
   elementSize: () => { w: number; h: number } | undefined;
@@ -155,7 +159,10 @@ export function createFeatureApi(editor: Editor): FeatureApi {
     host.contains(document.activeElement) ||
     document.body.classList.contains('is-scrubbing');
 
-  const setStyle = (prop: string, value: string, opts: Record<string, unknown> = {}) => {
+  const setStyles = (
+    styles: Record<string, string>,
+    opts: Record<string, unknown> = {},
+  ) => {
     if (!sm.getSelected()) return;
 
     lastSelfEdit = Date.now();
@@ -163,12 +170,14 @@ export function createFeatureApi(editor: Editor): FeatureApi {
     const before = currentRule();
     const next: StyleRule = { ...before };
 
-    normalizers.forEach((normalize) => normalize(prop, next, value));
-    if (value === '' || value === null || value === undefined) {
-      delete next[prop];
-    } else {
-      next[prop] = String(value);
-    }
+    Object.entries(styles).forEach(([prop, value]) => {
+      normalizers.forEach((normalize) => normalize(prop, next, value));
+      if (value === '' || value === null || value === undefined) {
+        delete next[prop];
+      } else {
+        next[prop] = String(value);
+      }
+    });
 
     const patch: StyleRule = {};
     new Set([...Object.keys(before), ...Object.keys(next)]).forEach((key) => {
@@ -190,6 +199,10 @@ export function createFeatureApi(editor: Editor): FeatureApi {
     }
 
     syncRows();
+  };
+
+  const setStyle = (prop: string, value: string, opts: Record<string, unknown> = {}) => {
+    setStyles({ [prop]: value }, opts);
   };
 
   const currentSelector = () => {
@@ -261,12 +274,52 @@ export function createFeatureApi(editor: Editor): FeatureApi {
     renderManager();
   };
 
-  const replaceWidget = (name: string, render: RenderFn) => {
+  const addSector = (
+    sector: FeatureSector,
+    { after, open = true }: { after?: string; open?: boolean } = {},
+  ) => {
+    const key = `cubolt-feature-${sector.id}`;
+    const existing = sm.getSector(`cubolt-${sector.id}`);
+    if (existing) sm.sectors.remove(existing);
+
     const all = sm.getSectors({ array: true }) as any[];
-    const sectorIds = name === 'spacing' ? ['dimension'] : ['decorations'];
-    const sectorName = name === 'spacing' ? 'Dimension' : 'Decorations';
+    let at = all.length;
+    if (after) {
+      const index = all.findIndex(
+        (item) => item.getId() === `cubolt-${after}` || item.getId() === after,
+      );
+      if (index >= 0) at = index + 1;
+    }
+
+    renderers.set(key, sector.render);
+    sm.addSector(
+      `cubolt-${sector.id}`,
+      {
+        name: sector.label,
+        open,
+        properties: [
+          {
+            type: FEATURE_TYPE,
+            property: key,
+            name: sector.label,
+            className: 'cubolt-feature-property cubolt-feature-property--sector',
+            full: true,
+          },
+        ],
+      },
+      { at: Math.min(at, sm.sectors.length) },
+    );
+
+    renderManager();
+  };
+
+  const replaceWidget = (name: string, render: RenderFn) => {
+    if (name !== 'gradient') return;
+    const all = sm.getSectors({ array: true }) as any[];
     const sector = all.find(
-      (item) => sectorIds.includes(item.getId()) || item.getName() === sectorName,
+      (item) =>
+        ['background', 'decorations'].includes(item.getId()) ||
+        ['Background', 'Decorations'].includes(item.getName()),
     );
     if (!sector) return;
 
@@ -274,34 +327,32 @@ export function createFeatureApi(editor: Editor): FeatureApi {
     renderers.set(key, render);
 
     const properties = sector.getProperties() as any[];
-    const remove = name === 'spacing' ? ['margin', 'padding', key] : ['background-image', key];
+    const remove = ['background-image', key];
 
-    // Spacing takes the place of the removed margin row. Gradient goes after the
-    // border row so the order is Background color, Border & radius, Gradient,
-    // Box shadow, Background.
-    const spacingIndex = properties.findIndex((prop) => prop.get('property') === 'margin');
-
+    // Gradient goes after border when the sector has one (legacy
+    // Decorations); otherwise it sits just after Background color, ahead of
+    // the Background shorthand.
     properties.forEach((prop) => {
       if (remove.includes(prop.get('property'))) sector.properties.remove(prop);
     });
 
+    const remaining = sector.getProperties() as any[];
+    const indexOfProp = (prop: string) =>
+      remaining.findIndex((item) => item.get('property') === prop);
+    const border = indexOfProp('border');
+    const backgroundColor = indexOfProp('background-color');
+    const background = indexOfProp('background');
     let index: number;
-    if (name === 'spacing') {
-      index = spacingIndex;
-    } else {
-      const border = (sector.getProperties() as any[]).findIndex(
-        (prop) => prop.get('property') === 'border',
-      );
-      index = border >= 0 ? border + 1 : sector.properties.length;
-    }
-
-    if (index < 0) index = sector.properties.length;
+    if (border >= 0) index = border + 1;
+    else if (backgroundColor >= 0) index = backgroundColor + 1;
+    else if (background >= 0) index = background;
+    else index = remaining.length;
 
     sector.addProperty(
       {
         type: FEATURE_TYPE,
         property: key,
-        name: name === 'spacing' ? 'Spacing' : 'Gradient',
+        name: 'Gradient',
         className: `cubolt-feature-property cubolt-feature-property--${name}`,
         full: true,
       },
@@ -319,7 +370,9 @@ export function createFeatureApi(editor: Editor): FeatureApi {
 
   const api: FeatureApi = {
     replaceSectors,
+    addSector,
     replaceWidget,
+    getEditor: () => editor,
     registerNormalizer: (normalize) => {
       if (!normalizers.includes(normalize)) normalizers.push(normalize);
     },
@@ -327,6 +380,7 @@ export function createFeatureApi(editor: Editor): FeatureApi {
     getValue,
     hasValue,
     setStyle,
+    setStyles,
     currentSelector,
     computedValue,
     elementSize,

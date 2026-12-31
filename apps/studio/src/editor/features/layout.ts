@@ -1,39 +1,34 @@
 // @ts-nocheck
 /*
- * Feature: Webflow-style Layout section.
+ * Feature: UI-kit Layout section.
  *
- * Replaces the General, Flex and Flex item sectors with one "Layout" sector:
+ * Replaces the General, Flex and Flex item sectors with one "Layout" card,
+ * built from the monochrome UI kit (.cb-* groups, 80px label column, 28px
+ * fields, 24px small tabs and viz diagrams):
  *
- *   Display          icon buttons + "other" select
- *   Flex container   live preview with a clickable 3x3 alignment pad, direction,
- *                    wrap, justify, align, content, gap (linked / split)
- *   Grid container   live preview + pad, columns, rows, gap, align, justify
- *   Flex child       size presets, grow / shrink / basis, align self, order
- *   Position         one box: type in the centre, offsets around it, then z-index
- *   Overflow & flow  overflow, visibility, float, clear, box sizing, vertical align
+ *   Layout           preview, display tabs, flex container controls (direction,
+ *                    wrap, justify, align items, gap, content) or grid controls
+ *                    (presets, column/row tracks, gap, auto flow, auto cols/rows,
+ *                    items)
+ *   Flex child       grow / shrink / basis / order / align self
+ *   Areas            grid-template-areas cell editor (grid display only)
+ *   Grid child       column / row start-end, area name, self alignment (grid only)
+ *   Position         type tabs, inset cross, z-index, float, clear, isolation
+ *   Overflow & flow  visibility and vertical-align (overflow lives in Size)
  *   Advanced         raw inputs for the rarer properties
  *
- * Built for editing existing sites, so every control reads the rule the way the
- * browser would: longhand first, then a shorthand that sets it (`flex-flow`,
- * `place-items`, `gap`, `flex`, `inset`, `overflow`), then the computed style.
- * Editing a longhand splits any shorthand that also sets it, so the two never
- * fight. Values the icons cannot show appear as a "custom" chip you can clear.
- *
- * Loaded by installRightPaneFeatures() after the editor is created. See
- * features/api.ts.
+ * Every control still reads the rule the way the browser would: own longhand,
+ * then a shorthand that sets it (flex-flow, place-items, gap, flex, inset...),
+ * then the computed style. Editing a longhand splits shorthands so the two
+ * never fight. Loaded by installRightPaneFeatures(); see features/api.ts.
  */
 (() => {
   const api = window.CuboltProto;
-  if (!api || !api.replaceSectors || !window.CuboltShared) return;
+  const shared = window.CuboltShared;
+  if (!api || !api.replaceSectors || !shared) return;
 
   const panel = document.querySelector('.design-panel');
-
-  /* ------------------------------------------------------------------ *
-   * Small helpers (the rest live in shared.js)
-   * ------------------------------------------------------------------ */
-
-  const { esc, isNumber, splitTokens, createStyleReader, unitField: sharedUnitField } =
-    window.CuboltShared;
+  const { esc, isNumber, splitTokens, createStyleReader, unitField: sharedUnitField } = shared;
 
   // "safe center" and "first baseline" are one value, not two.
   const alignTokens = (value) => {
@@ -65,7 +60,8 @@
     gap: ['row-gap', 'column-gap'],
     flex: ['flex-grow', 'flex-shrink', 'flex-basis'],
     inset: ['top', 'right', 'bottom', 'left'],
-    overflow: ['overflow-x', 'overflow-y'],
+    'grid-column': ['grid-column-start', 'grid-column-end'],
+    'grid-row': ['grid-row-start', 'grid-row-end'],
   };
 
   const parseFlex = (value) => {
@@ -126,7 +122,15 @@
       };
     }
 
-    if (name === 'overflow') return { 'overflow-x': tokens[0], 'overflow-y': tokens[1] ?? tokens[0] };
+    if (name === 'grid-column' || name === 'grid-row') {
+      const parts = String(value)
+        .split('/')
+        .map((part) => part.trim());
+      return {
+        [`${name}-start`]: parts[0] || 'auto',
+        [`${name}-end`]: parts[1] || 'auto',
+      };
+    }
 
     return null;
   };
@@ -135,17 +139,13 @@
    * Reading values: set -> shorthand -> computed
    * ------------------------------------------------------------------ */
 
-  // Used when the browser gives no computed value (or in a test environment).
   const DEFAULTS = {
     display: 'block',
     position: 'static',
     float: 'none',
     clear: 'none',
-    overflow: 'visible',
-    'overflow-x': 'visible',
-    'overflow-y': 'visible',
+    isolation: 'auto',
     visibility: 'visible',
-    'box-sizing': 'content-box',
     'vertical-align': 'baseline',
     'flex-direction': 'row',
     'flex-wrap': 'nowrap',
@@ -154,32 +154,32 @@
     'align-content': 'normal',
     'justify-items': 'normal',
     'align-self': 'auto',
+    'justify-self': 'auto',
     order: '0',
     'flex-grow': '0',
     'flex-shrink': '1',
     'flex-basis': 'auto',
+    'z-index': 'auto',
+    'grid-template-columns': 'none',
+    'grid-template-rows': 'none',
+    'grid-auto-flow': 'row',
+    'grid-auto-columns': 'auto',
+    'grid-auto-rows': 'auto',
+    'grid-template-areas': 'none',
+    'grid-column-start': 'auto',
+    'grid-column-end': 'auto',
+    'grid-row-start': 'auto',
+    'grid-row-end': 'auto',
+    'grid-area': 'auto',
   };
 
-  // Own declaration -> shorthand -> computed style; see shared.js.
-  const { read, fieldValue, fromShorthand, withShorthands } = createStyleReader({
+  const { read, fieldValue, withShorthands } = createStyleReader({
     shorthands: SHORTHANDS,
     expand: expandShorthand,
     defaults: DEFAULTS,
   });
 
-  // Overflow is shown as one control, so x and y are read together.
-  const readOverflow = () => {
-    const x = read('overflow-x');
-    const y = read('overflow-y');
-    const source = x.source !== 'computed' || y.source !== 'computed' ? 'set' : 'computed';
-    return x.value === y.value
-      ? { value: x.value, source }
-      : { value: '', source, custom: `${x.value} / ${y.value}` };
-  };
-
-  const readEffective = (prop) => (prop === 'overflow' ? readOverflow() : read(prop));
-
-  const ALIGN_PROPS = ['justify-content', 'align-items', 'align-content', 'justify-items', 'align-self'];
+  const ALIGN_PROPS = ['justify-content', 'align-items', 'align-content', 'justify-items', 'align-self', 'justify-self'];
 
   // Two spellings of the same value compare equal: start == flex-start, etc.
   const canon = (prop, raw) => {
@@ -193,188 +193,211 @@
     if (value === 'end') value = 'flex-end';
     if (value === 'first baseline') value = 'baseline';
     if (value === 'normal') {
-      if (prop === 'align-self') return 'auto';
+      if (prop === 'align-self' || prop === 'justify-self') return 'auto';
       return prop === 'justify-content' ? 'flex-start' : 'stretch';
     }
     return value;
   };
 
   /* ------------------------------------------------------------------ *
-   * Icons
+   * Icons: kit chevron/refresh/x/plus and the 24x16 viz diagrams
    * ------------------------------------------------------------------ */
 
-  const svg = (body) =>
-    `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-  const FRAME = '<rect x="1.5" y="1.5" width="17" height="17" rx="2" opacity="0.3"/>';
-  const bar = (x, y, w, h) =>
-    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="0.7" fill="currentColor" stroke="none"/>`;
-  const tile = (x, y) =>
-    `<rect x="${x}" y="${y}" width="4.2" height="4.2" rx="0.8" opacity="0.75"/>`;
-  const tiles = (xs, y) => xs.map((x) => tile(x, y)).join('');
+  const kitIcon = (body, cls = 'lay-icon') =>
+    `<svg class="${cls}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
-  const ICON = {
-    block: svg(FRAME + bar(3.5, 4.5, 13, 3.5) + bar(3.5, 10.5, 13, 3.5)),
-    flex: svg(FRAME + bar(4.5, 5, 3, 10) + bar(8.5, 5, 3, 10) + bar(12.5, 5, 3, 10)),
-    grid: svg(
-      FRAME +
-        [4.5, 10.5].map((x) => [4.5, 10.5].map((y) => bar(x, y, 5, 5)).join('')).join(''),
-    ),
-    inlineBlock: svg(
-      FRAME + bar(3, 9, 3, 2) + '<rect x="7.5" y="6" width="5" height="8" rx="1"/>' + bar(14, 9, 3, 2),
-    ),
-    inline: svg(FRAME + bar(3, 9, 4, 2) + bar(8, 9, 4, 2) + bar(13, 9, 4, 2)),
-    none: svg('<circle cx="10" cy="10" r="6.5"/><path d="M5.4 14.6l9.2-9.2"/>'),
-    link: svg(
-      '<path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.3-2.3a3 3 0 0 0-4.2-4.2l-.8.8"/><path d="M11.5 8.5a3 3 0 0 0-4.2 0L5 10.8a3 3 0 0 0 4.2 4.2l.8-.8"/>',
-    ),
+  const CHEVRON = kitIcon('<path d="M6 4l4 4-4 4"/>');
+  const REFRESH = kitIcon('<path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3"/>');
+  const X_ICON = kitIcon('<path d="M4 4l8 8M12 4l-8 8"/>');
+  const PLUS = kitIcon('<path d="M8 3v10M3 8h10"/>');
+  const BOX_ICON = kitIcon('<path d="M8 2l5.5 3v6L8 14l-5.5-3V5zM2.5 5L8 8l5.5-3M8 8v6"/>');
+  const FLEX_ROW_ICON = kitIcon('<path d="M3 3h3v10H3zM10 3h3v10h-3z" fill="currentColor" stroke="none"/>');
+  const FLEX_COL_ICON = kitIcon('<path d="M3 3h10v3H3zM3 10h10v3H3z" fill="currentColor" stroke="none"/>');
+  const COLUMNS_ICON = kitIcon('<path d="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10"/>');
+  const SPIN_UP = '<svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M1.4 5.2 4 2.6l2.6 2.6"/></svg>';
+  const SPIN_DOWN = '<svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M1.4 2.8 4 5.4l2.6-2.6"/></svg>';
+
+  const viz = (body) =>
+    `<svg class="cb-viz" viewBox="0 0 24 16" aria-hidden="true">${body}</svg>`;
+
+  const VIZ = {
+    displayBlock:
+      '<rect class="f" x="3" y="2.5" width="18" height="3" rx="1"/><rect class="f" x="3" y="6.5" width="18" height="3" rx="1"/><rect class="f" x="3" y="10.5" width="18" height="3" rx="1"/>',
+    displayFlex:
+      '<rect x="2.5" y="3" width="5" height="10" rx="1"/><rect x="9.5" y="3" width="5" height="10" rx="1"/><rect x="16.5" y="3" width="5" height="10" rx="1"/>',
+    displayGrid:
+      '<rect x="3" y="2.5" width="8" height="5" rx="1"/><rect x="13" y="2.5" width="8" height="5" rx="1"/><rect x="3" y="9" width="8" height="5" rx="1"/><rect x="13" y="9" width="8" height="5" rx="1"/>',
+    displayInline:
+      '<rect class="f" x="2" y="6" width="6" height="4" rx="1"/><rect class="f" x="9.5" y="6" width="4" height="4" rx="1"/><rect class="f" x="15" y="6" width="7" height="4" rx="1"/>',
+    displayInlineBlock:
+      '<rect x="2" y="5" width="9" height="6" rx="1"/><rect class="f" x="13" y="6.5" width="9" height="3" rx="1"/>',
+    displayNone:
+      '<circle cx="12" cy="8" r="5"/><line x1="8.5" y1="11.5" x2="15.5" y2="4.5"/>',
+    displayContents:
+      '<rect class="d" x="2" y="2.5" width="20" height="11" rx="2" stroke-dasharray="2 2"/><rect class="f" x="7" y="6" width="3" height="4" rx="1"/><rect class="f" x="14" y="6" width="3" height="4" rx="1"/>',
+    dirRow:
+      '<rect class="f" x="3" y="2.5" width="5" height="6" rx="1"/><rect class="f" x="9.5" y="2.5" width="5" height="6" rx="1"/><rect class="f" x="16" y="2.5" width="5" height="6" rx="1"/><line x1="3" y1="13.2" x2="21" y2="13.2"/><path d="M19.4 11.7 21 13.2 19.4 14.7"/>',
+    dirColumn:
+      '<rect class="f" x="2.5" y="2.5" width="15" height="3" rx="1"/><rect class="f" x="2.5" y="6.5" width="15" height="3" rx="1"/><rect class="f" x="2.5" y="10.5" width="15" height="3" rx="1"/><line x1="21.5" y1="2.5" x2="21.5" y2="13.5"/><path d="M20 11.9 21.5 13.5 23 11.9"/>',
+    dirRowReverse:
+      '<rect class="f" x="3" y="2.5" width="5" height="6" rx="1"/><rect class="f" x="9.5" y="2.5" width="5" height="6" rx="1"/><rect class="f" x="16" y="2.5" width="5" height="6" rx="1"/><line x1="21" y1="13.2" x2="3" y2="13.2"/><path d="M4.6 11.7 3 13.2 4.6 14.7"/>',
+    dirColumnReverse:
+      '<rect class="f" x="2.5" y="2.5" width="15" height="3" rx="1"/><rect class="f" x="2.5" y="6.5" width="15" height="3" rx="1"/><rect class="f" x="2.5" y="10.5" width="15" height="3" rx="1"/><line x1="21.5" y1="13.5" x2="21.5" y2="2.5"/><path d="M20 4.1 21.5 2.5 23 4.1"/>',
+    wrapNowrap:
+      '<rect class="f" x="2.5" y="5.5" width="4.5" height="5" rx="1"/><rect class="f" x="9.5" y="5.5" width="4.5" height="5" rx="1"/><rect class="f" x="16.5" y="5.5" width="4.5" height="5" rx="1"/>',
+    wrap:
+      '<rect class="f" x="2.5" y="3" width="5" height="4" rx="1"/><rect class="f" x="9.5" y="3" width="5" height="4" rx="1"/><rect class="f" x="16.5" y="3" width="5" height="4" rx="1"/><rect class="f" x="2.5" y="9" width="5" height="4" rx="1"/><rect class="f" x="9.5" y="9" width="5" height="4" rx="1"/>',
+    wrapReverse:
+      '<rect class="f" x="2.5" y="9" width="5" height="4" rx="1"/><rect class="f" x="9.5" y="9" width="5" height="4" rx="1"/><rect class="f" x="16.5" y="9" width="5" height="4" rx="1"/><rect class="f" x="2.5" y="3" width="5" height="4" rx="1"/><rect class="f" x="9.5" y="3" width="5" height="4" rx="1"/>',
+    justifyStart:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="3.5" y="4.5" width="3" height="7" rx="0.6"/><rect class="f" x="7.5" y="4.5" width="3" height="7" rx="0.6"/><rect class="f" x="11.5" y="4.5" width="3" height="7" rx="0.6"/>',
+    justifyCenter:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="6.5" y="4.5" width="3" height="7" rx="0.6"/><rect class="f" x="10.5" y="4.5" width="3" height="7" rx="0.6"/><rect class="f" x="14.5" y="4.5" width="3" height="7" rx="0.6"/>',
+    justifyEnd:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="9.5" y="4.5" width="3" height="7" rx="0.6"/><rect class="f" x="13.5" y="4.5" width="3" height="7" rx="0.6"/><rect class="f" x="17.5" y="4.5" width="3" height="7" rx="0.6"/>',
+    justifyBetween:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="3.5" y="4.5" width="3" height="7" rx="0.6"/><rect class="f" x="10.5" y="4.5" width="3" height="7" rx="0.6"/><rect class="f" x="17.5" y="4.5" width="3" height="7" rx="0.6"/>',
+    justifyAround:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="4.3" y="4.5" width="3" height="7" rx="0.6"/><rect class="f" x="10.5" y="4.5" width="3" height="7" rx="0.6"/><rect class="f" x="16.7" y="4.5" width="3" height="7" rx="0.6"/>',
+    justifyEvenly:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="5" y="4.5" width="3" height="7" rx="0.6"/><rect class="f" x="10.5" y="4.5" width="3" height="7" rx="0.6"/><rect class="f" x="16" y="4.5" width="3" height="7" rx="0.6"/>',
+    alignStart:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="5" y="3.5" width="3" height="4" rx="0.6"/><rect class="f" x="10.5" y="3.5" width="3" height="7" rx="0.6"/><rect class="f" x="16" y="3.5" width="3" height="5" rx="0.6"/>',
+    alignCenter:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="5" y="6" width="3" height="4" rx="0.6"/><rect class="f" x="10.5" y="4.5" width="3" height="7" rx="0.6"/><rect class="f" x="16" y="5.5" width="3" height="5" rx="0.6"/>',
+    alignEnd:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="5" y="8.5" width="3" height="4" rx="0.6"/><rect class="f" x="10.5" y="5.5" width="3" height="7" rx="0.6"/><rect class="f" x="16" y="7.5" width="3" height="5" rx="0.6"/>',
+    alignStretch:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="5" y="3.5" width="3" height="9" rx="0.6"/><rect class="f" x="10.5" y="3.5" width="3" height="9" rx="0.6"/><rect class="f" x="16" y="3.5" width="3" height="9" rx="0.6"/>',
+    alignBaseline:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="5" y="5.5" width="3" height="4" rx="0.6"/><rect class="f" x="10.5" y="3.5" width="3" height="7" rx="0.6"/><rect class="f" x="16" y="4.5" width="3" height="5" rx="0.6"/><line class="d" x1="3" y1="7" x2="21" y2="7" stroke-dasharray="1.5 1.5"/>',
+    grid1:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/>',
+    grid2:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><line class="d" x1="12" y1="2" x2="12" y2="14"/>',
+    grid3:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><line class="d" x1="8.5" y1="2" x2="8.5" y2="14"/><line class="d" x1="15.5" y1="2" x2="15.5" y2="14"/>',
+    grid2x2:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><line class="d" x1="12" y1="2" x2="12" y2="14"/><line class="d" x1="1.5" y1="8" x2="22.5" y2="8"/>',
+    grid12:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><line class="d" x1="4" y1="2" x2="4" y2="14"/><line class="d" x1="7" y1="2" x2="7" y2="14"/><line class="d" x1="9.5" y1="2" x2="9.5" y2="14"/><line class="d" x1="12" y1="2" x2="12" y2="14"/><line class="d" x1="14.5" y1="2" x2="14.5" y2="14"/><line class="d" x1="17" y1="2" x2="17" y2="14"/><line class="d" x1="20" y1="2" x2="20" y2="14"/>',
+    posStatic:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="4" y="4" width="16" height="2" rx="0.5"/><rect x="4" y="7.5" width="9" height="3.5" rx="1"/><rect x="4" y="12" width="0.1" height="0.1" rx="1"/>',
+    posRelative:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="d" x="4" y="4" width="8" height="5" rx="1" stroke-dasharray="1.5 1.5"/><rect class="f" x="9" y="6.5" width="8" height="5" rx="1"/><line class="d" x1="6.5" y1="6" x2="9.5" y2="8.5"/>',
+    posAbsolute:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="13" y="4" width="7" height="5" rx="1"/><line class="d" x1="13" y1="6.5" x2="22.5" y2="6.5" stroke-dasharray="1 1.5"/><line class="d" x1="16.5" y1="2" x2="16.5" y2="4"/>',
+    posFixed:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="14" y="8" width="7" height="4.5" rx="1"/><path d="M21.5 14.5v-3M21.5 14.5h-3" stroke-width="1.8"/>',
+    posSticky:
+      '<rect class="fr" x="1.5" y="2" width="21" height="12" rx="2"/><rect class="f" x="5" y="3.5" width="14" height="3" rx="1"/><line class="d" x1="4" y1="9.5" x2="20" y2="9.5" stroke-dasharray="1.5 1.5"/><path d="M12 11l-2 2m2-2l2 2"/>',
+    floatNone:
+      '<rect class="f" x="3" y="3" width="18" height="2.5" rx="1"/><rect class="f" x="3" y="7" width="18" height="2.5" rx="1"/><rect class="f" x="3" y="11" width="11" height="2.5" rx="1"/>',
+    floatLeft:
+      '<rect class="f" x="3" y="3" width="7" height="6" rx="1"/><rect class="f" x="12" y="3" width="9" height="2" rx="1"/><rect class="f" x="12" y="6.5" width="9" height="2" rx="1"/><rect class="f" x="3" y="11" width="18" height="2.5" rx="1"/>',
+    floatRight:
+      '<rect class="f" x="14" y="3" width="7" height="6" rx="1"/><rect class="f" x="3" y="3" width="9" height="2" rx="1"/><rect class="f" x="3" y="6.5" width="9" height="2" rx="1"/><rect class="f" x="3" y="11" width="18" height="2.5" rx="1"/>',
+    overflowVisible:
+      '<rect class="fr" x="3" y="3" width="13" height="10" rx="1.5"/><rect class="f d" x="9" y="6" width="13" height="4" rx="0.6"/>',
+    overflowHidden:
+      '<rect class="fr" x="3" y="3" width="18" height="10" rx="1.5"/><rect class="f" x="9" y="6" width="12" height="4" rx="0.6"/><line x1="21" y1="3" x2="21" y2="13" stroke-width="0.1"/>',
+    overflowScroll:
+      '<rect class="fr" x="3" y="3" width="18" height="10" rx="1.5"/><rect class="f" x="5" y="6" width="9" height="4" rx="0.6"/><line class="d" x1="18" y1="4.5" x2="18" y2="11.5" stroke-width="2.4"/><rect class="f" x="17.2" y="5" width="1.6" height="4" rx="0.8"/>',
+    overflowAuto:
+      '<rect class="fr" x="3" y="3" width="18" height="10" rx="1.5"/><rect class="f" x="5" y="6" width="9" height="4" rx="0.6"/><rect class="f" x="17.2" y="5" width="1.6" height="3" rx="0.8"/>',
+    overflowClip:
+      '<path class="fr" d="M5 3h16v10H3V5z"/><rect class="f" x="9" y="6" width="12" height="4" rx="0.6"/>',
   };
 
-  const justifyIcon = (xs) => svg(FRAME + xs.map((x) => bar(x, 5.5, 2.6, 9)).join(''));
+  const iconItems = (pairs) => pairs.map(([value, label, body]) => ({ value, label, icon: viz(body) }));
 
-  // Three bars of different heights, placed the way align-items would place them.
-  const alignIcon = (kind) => {
-    const heights = [9, 5, 7];
-    const xs = [4.5, 9, 13.5];
-    const bars = heights.map((height, index) => {
-      if (kind === 'stretch') return bar(xs[index], 3.5, 3, 13);
-      if (kind === 'flex-start') return bar(xs[index], 3.5, 3, height);
-      if (kind === 'flex-end') return bar(xs[index], 16.5 - height, 3, height);
-      if (kind === 'baseline') return bar(xs[index], 12.5 - height * 0.8, 3, height * 0.8 + 3);
-      return bar(xs[index], (20 - height) / 2, 3, height);
-    });
-    const baseline = kind === 'baseline' ? '<path d="M3.5 12.5h13" opacity="0.35"/>' : '';
-    return svg(FRAME + baseline + bars.join(''));
-  };
-
-  const contentIcon = (ys) => svg(FRAME + ys.map((y) => bar(4, y, 12, 2.2)).join(''));
-
-  const floatIcon = (side) => {
-    const x = side === 'right' ? 11.5 : 3.5;
-    const textX = side === 'right' ? 3.5 : 10;
-    const lines =
-      side === 'none'
-        ? bar(3.5, 5, 13, 1.8) + bar(3.5, 9, 13, 1.8) + bar(3.5, 13, 13, 1.8)
-        : bar(textX, 5, 6.5, 1.8) + bar(textX, 8.8, 6.5, 1.8) + bar(3.5, 13, 13, 1.8);
-    return svg(FRAME + (side === 'none' ? '' : `<rect x="${x}" y="4.5" width="5" height="5.5" rx="0.8"/>`) + lines);
-  };
+  const DISPLAY_ITEMS = [
+    { value: 'block', label: 'Block', icon: viz(VIZ.displayBlock) },
+    { value: 'flex', label: 'Flex', icon: viz(VIZ.displayFlex) },
+    { value: 'grid', label: 'Grid', icon: viz(VIZ.displayGrid) },
+    { value: 'inline', label: 'Inline', icon: viz(VIZ.displayInline) },
+    { value: 'inline-block', label: 'Inline block', icon: viz(VIZ.displayInlineBlock) },
+    { value: 'none', label: 'None', icon: viz(VIZ.displayNone) },
+    { value: 'contents', label: 'Contents', icon: viz(VIZ.displayContents) },
+  ];
 
   const DIRECTION_ITEMS = [
-    { value: 'row', label: 'Row', icon: svg('<path d="M3 10h13"/><path d="M12 6l4 4-4 4"/>') },
-    { value: 'column', label: 'Column', icon: svg('<path d="M10 3v13"/><path d="M6 12l4 4 4-4"/>') },
-    { value: 'row-reverse', label: 'Row reverse', icon: svg('<path d="M17 10H4"/><path d="M8 6l-4 4 4 4"/>') },
-    { value: 'column-reverse', label: 'Column reverse', icon: svg('<path d="M10 17V4"/><path d="M6 8l4-4 4 4"/>') },
+    { value: 'row', label: 'Row', icon: viz(VIZ.dirRow) },
+    { value: 'column', label: 'Column', icon: viz(VIZ.dirColumn) },
+    { value: 'row-reverse', label: 'Row reverse', icon: viz(VIZ.dirRowReverse) },
+    { value: 'column-reverse', label: 'Column reverse', icon: viz(VIZ.dirColumnReverse) },
   ];
 
   const WRAP_ITEMS = [
-    { value: 'nowrap', label: 'No wrap', icon: svg(tiles([2.5, 8.2, 13.9], 8.2)) },
-    { value: 'wrap', label: 'Wrap', icon: svg(tiles([2.5, 8.2, 13.9], 4.6) + tiles([2.5, 8.2], 11)) },
-    { value: 'wrap-reverse', label: 'Wrap reverse', icon: svg(tiles([2.5, 8.2], 4.6) + tiles([2.5, 8.2, 13.9], 11)) },
+    { value: 'nowrap', label: 'No wrap', icon: viz(VIZ.wrapNowrap) },
+    { value: 'wrap', label: 'Wrap', icon: viz(VIZ.wrap) },
+    { value: 'wrap-reverse', label: 'Wrap reverse', icon: viz(VIZ.wrapReverse) },
   ];
 
   const JUSTIFY_ITEMS = [
-    { value: 'flex-start', label: 'Start', icon: justifyIcon([2.4, 5.8, 9.2]) },
-    { value: 'center', label: 'Center', icon: justifyIcon([5.4, 8.7, 12]) },
-    { value: 'flex-end', label: 'End', icon: justifyIcon([8.2, 11.6, 15]) },
-    { value: 'space-between', label: 'Space between', icon: justifyIcon([2.2, 8.7, 15.2]) },
-    { value: 'space-around', label: 'Space around', icon: justifyIcon([3.4, 8.7, 14]) },
-    { value: 'space-evenly', label: 'Space evenly', icon: justifyIcon([2.6, 8.7, 14.8]) },
+    { value: 'flex-start', label: 'Start', icon: viz(VIZ.justifyStart) },
+    { value: 'center', label: 'Center', icon: viz(VIZ.justifyCenter) },
+    { value: 'flex-end', label: 'End', icon: viz(VIZ.justifyEnd) },
+    { value: 'space-between', label: 'Space between', icon: viz(VIZ.justifyBetween) },
+    { value: 'space-around', label: 'Space around', icon: viz(VIZ.justifyAround) },
+    { value: 'space-evenly', label: 'Space evenly', icon: viz(VIZ.justifyEvenly) },
   ];
 
   const ALIGN_ITEMS = [
-    { value: 'flex-start', label: 'Start', icon: alignIcon('flex-start') },
-    { value: 'center', label: 'Center', icon: alignIcon('center') },
-    { value: 'flex-end', label: 'End', icon: alignIcon('flex-end') },
-    { value: 'stretch', label: 'Stretch', icon: alignIcon('stretch') },
-    { value: 'baseline', label: 'Baseline', icon: alignIcon('baseline') },
+    { value: 'flex-start', label: 'Start', icon: viz(VIZ.alignStart) },
+    { value: 'center', label: 'Center', icon: viz(VIZ.alignCenter) },
+    { value: 'flex-end', label: 'End', icon: viz(VIZ.alignEnd) },
+    { value: 'stretch', label: 'Stretch', icon: viz(VIZ.alignStretch) },
+    { value: 'baseline', label: 'Baseline', icon: viz(VIZ.alignBaseline) },
   ];
 
-  const CONTENT_ITEMS = [
-    { value: 'flex-start', label: 'Start', icon: contentIcon([4, 7.3, 10.6]) },
-    { value: 'center', label: 'Center', icon: contentIcon([6, 9.3, 12.6]) },
-    { value: 'flex-end', label: 'End', icon: contentIcon([7.4, 10.7, 14]) },
-    { value: 'stretch', label: 'Stretch', icon: contentIcon([3.5, 8.4, 13.3]) },
-    { value: 'space-between', label: 'Space between', icon: contentIcon([3.8, 8.9, 14]) },
-    { value: 'space-around', label: 'Space around', icon: contentIcon([4.6, 8.9, 13.2]) },
-  ];
-
-  // Grid alignment writes the plain keywords (`start`, `end`), not the flex ones.
   const GRID_ALIGN_ITEMS = [
-    { value: 'flex-start', write: 'start', label: 'Start', icon: alignIcon('flex-start') },
-    { value: 'center', label: 'Center', icon: alignIcon('center') },
-    { value: 'flex-end', write: 'end', label: 'End', icon: alignIcon('flex-end') },
-    { value: 'stretch', label: 'Stretch', icon: alignIcon('stretch') },
+    { value: 'flex-start', write: 'start', label: 'Start', icon: viz(VIZ.alignStart) },
+    { value: 'center', label: 'Center', icon: viz(VIZ.alignCenter) },
+    { value: 'flex-end', write: 'end', label: 'End', icon: viz(VIZ.alignEnd) },
+    { value: 'stretch', label: 'Stretch', icon: viz(VIZ.alignStretch) },
   ];
 
-  const SELF_ITEMS = [{ value: 'auto', label: 'Auto', text: 'Auto' }, ...ALIGN_ITEMS];
-
-  const FLOAT_ITEMS = [
-    { value: 'none', label: 'None', icon: floatIcon('none') },
-    { value: 'left', label: 'Float left', icon: floatIcon('left') },
-    { value: 'right', label: 'Float right', icon: floatIcon('right') },
+  const GRID_PRESETS = [
+    { id: '1', label: '1 column', icon: viz(VIZ.grid1), columns: '1fr' },
+    { id: '2', label: '2 columns', icon: viz(VIZ.grid2), columns: 'repeat(2, 1fr)' },
+    { id: '3', label: '3 columns', icon: viz(VIZ.grid3), columns: 'repeat(3, 1fr)' },
+    { id: '2x2', label: '2 × 2', icon: viz(VIZ.grid2x2), columns: 'repeat(2, 1fr)', rows: 'repeat(2, 1fr)' },
+    { id: '12', label: '12 columns', icon: viz(VIZ.grid12), columns: 'repeat(12, 1fr)' },
   ];
 
-  const CLEAR_ITEMS = ['none', 'left', 'right', 'both'].map((value) => ({
-    value,
-    label: `Clear ${value}`,
-    text: value[0].toUpperCase() + value.slice(1),
-  }));
+  const POSITION_ITEMS = iconItems([
+    ['static', 'Static', VIZ.posStatic],
+    ['relative', 'Relative', VIZ.posRelative],
+    ['absolute', 'Absolute', VIZ.posAbsolute],
+    ['fixed', 'Fixed', VIZ.posFixed],
+    ['sticky', 'Sticky', VIZ.posSticky],
+  ]);
 
-  const OVERFLOW_ITEMS = ['visible', 'hidden', 'scroll', 'auto', 'clip'].map((value) => ({
-    value,
-    label: `Overflow ${value}`,
-    text: value[0].toUpperCase() + value.slice(1),
-  }));
+  const FLOAT_ITEMS = iconItems([
+    ['none', 'None', VIZ.floatNone],
+    ['left', 'Left', VIZ.floatLeft],
+    ['right', 'Right', VIZ.floatRight],
+  ]);
 
-  const VISIBILITY_ITEMS = ['visible', 'hidden', 'collapse'].map((value) => ({
-    value,
-    label: `Visibility ${value}`,
-    text: value[0].toUpperCase() + value.slice(1),
-  }));
+  const OVERFLOW_ITEMS = iconItems([
+    ['visible', 'Visible', VIZ.overflowVisible],
+    ['hidden', 'Hidden', VIZ.overflowHidden],
+    ['scroll', 'Scroll', VIZ.overflowScroll],
+    ['auto', 'Auto', VIZ.overflowAuto],
+    ['clip', 'Clip', VIZ.overflowClip],
+  ]);
 
-  const BOX_SIZING_ITEMS = [
-    { value: 'content-box', label: 'content-box', text: 'Content' },
-    { value: 'border-box', label: 'border-box', text: 'Border' },
-  ];
-
-  const DISPLAY_ITEMS = [
-    { value: 'block', label: 'Block', icon: ICON.block },
-    { value: 'flex', label: 'Flex', icon: ICON.flex },
-    { value: 'grid', label: 'Grid', icon: ICON.grid },
-    { value: 'inline-block', label: 'Inline block', icon: ICON.inlineBlock },
-    { value: 'inline', label: 'Inline', icon: ICON.inline },
-    { value: 'none', label: 'None', icon: ICON.none },
-  ];
-
-  const OTHER_DISPLAY = [
-    'contents',
-    'flow-root',
-    'inline-flex',
-    'inline-grid',
-    'table',
-    'inline-table',
-    'table-row',
-    'table-cell',
-    'table-row-group',
-    'table-header-group',
-    'table-footer-group',
-    'table-column',
-    'table-column-group',
-    'table-caption',
-    'list-item',
-  ];
-
-  const POSITION_VALUES = ['static', 'relative', 'absolute', 'fixed', 'sticky'];
+  const CLEAR_VALUES = ['none', 'left', 'right', 'both'];
+  const ISOLATION_VALUES = ['auto', 'isolate'];
+  const VISIBILITY_VALUES = ['visible', 'hidden', 'collapse'];
   const VERTICAL_ALIGN_VALUES = ['baseline', 'top', 'middle', 'bottom', 'text-top', 'text-bottom', 'sub', 'super'];
-  const COLUMN_PRESETS = [
-    { value: '1fr', label: '1' },
-    { value: 'repeat(2, 1fr)', label: '2' },
-    { value: 'repeat(3, 1fr)', label: '3' },
-    { value: 'repeat(4, 1fr)', label: '4' },
-    { value: 'repeat(auto-fit, minmax(240px, 1fr))', label: 'Auto' },
-  ];
+  const POSITION_VALUES = ['static', 'relative', 'absolute', 'fixed', 'sticky'];
+  const CONTENT_VALUES = ['normal', 'start', 'center', 'end', 'space-between', 'stretch'];
 
   // Rarer properties: a raw input each, covering everything the controls skip.
   const ADVANCED_PROPS = [
+    ['display', 'grid'],
     ['flex-flow', 'row wrap'],
     ['flex', '1 1 0%'],
     ['gap', '10px 20px'],
@@ -390,7 +413,6 @@
     ['grid-auto-rows', 'minmax(100px, auto)'],
     ['grid-auto-columns', '1fr'],
     ['grid-template-areas', '"a b" "c d"'],
-    ['isolation', 'isolate'],
     ['contain', 'layout paint'],
     ['content-visibility', 'auto'],
     ['will-change', 'transform'],
@@ -399,523 +421,721 @@
   ];
 
   /* ------------------------------------------------------------------ *
+   * Property groups (for resets)
+   * ------------------------------------------------------------------ */
+
+  const CONTAINER_PROPS = [
+    'display',
+    'flex-direction',
+    'flex-wrap',
+    'justify-content',
+    'align-items',
+    'align-content',
+    'row-gap',
+    'column-gap',
+    'gap',
+    'grid-template-columns',
+    'grid-template-rows',
+    'grid-auto-flow',
+    'grid-auto-columns',
+    'grid-auto-rows',
+    'grid-template-areas',
+    'justify-items',
+  ];
+  const CHILD_PROPS = ['flex-grow', 'flex-shrink', 'flex-basis', 'order', 'align-self', 'flex'];
+  const GRID_CHILD_PROPS = [
+    'grid-column',
+    'grid-column-start',
+    'grid-column-end',
+    'grid-row',
+    'grid-row-start',
+    'grid-row-end',
+    'grid-area',
+    'justify-self',
+    'align-self',
+  ];
+  const POSITION_PROPS = [
+    'position',
+    'top',
+    'right',
+    'bottom',
+    'left',
+    'inset',
+    'z-index',
+    'float',
+    'clear',
+    'isolation',
+  ];
+  const FLOW_PROPS = ['visibility', 'vertical-align'];
+  const ADVANCED_PROPS_LIST = ADVANCED_PROPS.map(([prop]) => prop);
+  const ALL_LAYOUT_PROPS = [
+    ...new Set([
+      ...CONTAINER_PROPS,
+      ...CHILD_PROPS,
+      ...GRID_CHILD_PROPS,
+      ...POSITION_PROPS,
+      ...FLOW_PROPS,
+      ...ADVANCED_PROPS_LIST,
+    ]),
+  ];
+
+  /* ------------------------------------------------------------------ *
    * View state (survives re-renders)
    * ------------------------------------------------------------------ */
 
-  const openGroups = new Set(['child', 'position']);
-  let gapSplit = false;
+  const openGroups = new Set(['layout']);
+  let areaFocus = null;
 
   /* ------------------------------------------------------------------ *
-   * Controls
+   * Small markup helpers
    * ------------------------------------------------------------------ */
 
-  const customChip = (clearProps, text) =>
-    `<button type="button" class="cubolt-lay-custom" data-lay-clear="${esc(
-      clearProps.join(','),
-    )}" title="Custom value. Click to clear." aria-label="Clear custom value ${esc(text)}"><span>${esc(
-      text,
-    )}</span><span aria-hidden="true">&times;</span></button>`;
+  const unitField = (prop, units, placeholder = '0') =>
+    sharedUnitField(prop, units, { placeholder, shown: fieldValue(prop) });
 
-  // Same markup as the core numeric field, so core handles typing, units and steppers.
-  const unitField = (prop, units, placeholder = '0', shown = fieldValue(prop)) =>
-    sharedUnitField(prop, units, { placeholder, shown });
+  // A number field with the kit stepper but no unit select.
+  const stepOnlyField = (prop, { placeholder = '0', shown = fieldValue(prop), inputmode = 'decimal' } = {}) =>
+    `<div class="gjs-field cubolt-field">
+      <input data-style-input="${esc(prop)}" value="${esc(shown)}" placeholder="${esc(
+        placeholder,
+      )}" inputmode="${esc(inputmode)}" spellcheck="false" aria-label="${esc(prop)}" />
+      <span class="cubolt-field__spin" aria-hidden="true">
+        <button type="button" tabindex="-1" data-step-prop="${esc(prop)}" data-step="1" data-min="-9999" data-max="9999" title="Increase">${SPIN_UP}</button>
+        <button type="button" tabindex="-1" data-step-prop="${esc(prop)}" data-step="-1" data-min="-9999" data-max="9999" title="Decrease">${SPIN_DOWN}</button>
+      </span>
+    </div>`;
 
-  const textField = (prop, placeholder = '', value = fieldValue(prop), attrs = '') =>
-    `<div class="gjs-field"><input data-style-input="${esc(prop)}" value="${esc(
-      value,
-    )}" placeholder="${esc(placeholder)}" spellcheck="false" aria-label="${esc(prop)}" ${attrs} /></div>`;
-
-  const selectField = (prop, values, state) => {
+  const selectField = (prop, values) => {
+    const state = read(prop);
     const items = values.includes(state.value) ? values : [state.value, ...values].filter(Boolean);
     const options = items
-      .map((item) => `<option value="${esc(item)}"${item === state.value ? ' selected' : ''}>${esc(item)}</option>`)
+      .map(
+        (item) =>
+          `<option value="${esc(item)}"${item === state.value ? ' selected' : ''}>${esc(item)}</option>`,
+      )
       .join('');
-    return `<div class="gjs-field gjs-field--select"><select data-style-input="${esc(
+    return `<select class="cb-select" data-style-input="${esc(
       prop,
-    )}" aria-label="${esc(prop)}">${options}</select></div>`;
+    )}" aria-label="${esc(prop)}">${options}</select>`;
   };
 
-  // A row of icon (or text) buttons for one property.
-  //   rotate: 'cw' | 'ccw' turns the icons for column layouts
-  //   clear:  properties the custom chip clears (defaults to [prop])
-  //   chip:   false hides the custom chip (used where a text field sits beside the buttons)
-  const buttonGroup = (prop, items, { rotate = '', clear = [prop], chip = true } = {}) => {
-    const { value, source, custom } = readEffective(prop);
-    const current = canon(prop, value);
-    const matched = items.some((item) => item.value === current);
+  const tabIcon = (item, active) =>
+    `<button type="button" role="tab" class="cb-tab cb-tab--viz${active ? ' is-active' : ''}" data-lay-set="${esc(
+      item.prop || '',
+    )}" data-value="${esc(item.value)}" data-write="${esc(item.write || item.value)}"${
+      item.pair ? ` data-lay-pair="${esc(item.pair)}"` : ''
+    } title="${esc(item.label)}" aria-label="${esc(item.label)}" aria-selected="${active}">${item.icon}</button>`;
 
+  const vizTabs = (items, { prop, pair = '' } = {}) => {
+    const state = prop && !pair ? read(prop) : null;
     const buttons = items
       .map((item) => {
-        const active = item.value === current;
-        const classes = [
-          'cubolt-lay-btn',
-          item.text ? 'cubolt-lay-btn--text' : '',
-          active ? 'is-active' : '',
-          active && source === 'computed' ? 'is-inferred' : '',
-        ];
-        return `<button type="button" class="${classes.filter(Boolean).join(' ')}" data-lay-set="${esc(
-          prop,
-        )}" data-value="${esc(item.value)}" data-write="${esc(item.write || item.value)}" title="${esc(
-          item.label,
-        )}" aria-label="${esc(item.label)}" aria-pressed="${active}">${item.icon || esc(item.text)}</button>`;
+        let active;
+        if (pair) {
+          const props = pair.split(',');
+          active = props.every((name) => canon(name, read(name).value) === canon(name, item.write || item.value));
+        } else {
+          active = canon(prop, state.value) === canon(prop, item.write || item.value);
+        }
+        return tabIcon({ ...item, prop, pair }, active);
       })
       .join('');
+    return `<div class="cb-tabs cb-tabs--fill" role="tablist">${buttons}</div>`;
+  };
 
-    const chipText = custom || (source !== 'computed' && value && !matched ? value : '');
-    const fill = items.every((item) => item.text) ? ' cubolt-lay-btns--fill' : '';
-    return `<div class="cubolt-lay-control">
-      <div class="cubolt-lay-btns${fill}${rotate ? ` is-rot-${rotate}` : ''}" role="group" aria-label="${esc(
-        prop,
-      )}">${buttons}</div>
-      ${chip && chipText ? customChip(clear, chipText) : ''}
+  const textTabs = (items, { prop, pair = '' } = {}) => {
+    const buttons = items
+      .map((item) => {
+        let active;
+        if (pair) {
+          const props = pair.split(',');
+          active = props.every((name) => canon(name, read(name).value) === canon(name, item.value));
+        } else {
+          active = canon(prop, read(prop).value) === canon(prop, item.value);
+        }
+        return `<button type="button" role="tab" class="cb-tab cb-tab--sm${active ? ' is-active' : ''}" data-lay-set="${esc(
+          prop,
+        )}" data-value="${esc(item.value)}"${pair ? ` data-lay-pair="${esc(pair)}"` : ''} aria-selected="${active}">${esc(
+          item.label,
+        )}</button>`;
+      })
+      .join('');
+    return `<div class="cb-tabs cb-tabs--fill" role="tablist">${buttons}</div>`;
+  };
+
+  const row = (label, props, control, { stack = false, top = false, active = null } = {}) => {
+    const covered = withShorthands(props);
+    const isSet = active === null ? covered.some((prop) => api.hasValue(prop)) : active;
+    return `<div class="cb-row${stack ? ' cb-row--stack' : ''}${top ? ' cb-row--top' : ''}${
+      isSet ? ' is-set' : ''
+    }" data-prop-row="${esc(covered.join(','))}">
+      <span class="cb-label">${esc(label)}</span>
+      <div class="cb-stack">${control}</div>
     </div>`;
   };
 
-  // stack: label above the control, for wide controls that need the full width.
-  const row = (label, props, control, { stack = false } = {}) => {
-    const hasValue = withShorthands(props).some((prop) => api.hasValue(prop));
-    return `<div class="cubolt-lay-row${stack ? ' cubolt-lay-row--stack' : ''}${hasValue ? ' has-value' : ''}" data-prop-row="${esc(
-      withShorthands(props).join(','),
-    )}">
-      <div class="cubolt-lay-row__label"><span>${esc(label)}</span><button type="button" class="gjs-sm-clear" data-lay-clear="${esc(
-        props.join(','),
-      )}" title="Clear ${esc(label)}" aria-label="Clear ${esc(label)}">&times;</button></div>
-      <div class="cubolt-lay-row__field">${control}</div>
-    </div>`;
-  };
-
-  const section = (rows) => `<div class="cubolt-lay-section">${rows.filter(Boolean).join('')}</div>`;
-
-  const group = (id, title, body) => {
+  const group = (id, title, body, resetProps) => {
     const open = openGroups.has(id);
-    return `<div class="cubolt-lay-group${open ? ' is-open' : ''}">
-      <button type="button" class="cubolt-lay-group__head" data-lay-group="${id}" aria-expanded="${open}">
-        <span class="cubolt-lay-group__caret" aria-hidden="true"></span>${esc(title)}
-      </button>
-      ${open ? `<div class="cubolt-lay-group__body">${body}</div>` : ''}
-    </div>`;
-  };
-
-  /* ------------------------------------------------------------------ *
-   * Display + mini preview
-   * ------------------------------------------------------------------ */
-
-  const displayBlock = () => {
-    const { value, source } = read('display');
-    const current = canon('display', value);
-    const buttons = DISPLAY_ITEMS.map((item) => {
-      const active = item.value === current;
-      const inferred = active && source === 'computed';
-      return `<button type="button" class="cubolt-lay-display__btn${active ? ' is-active' : ''}${
-        inferred ? ' is-inferred' : ''
-      }" data-lay-set="display" data-value="${item.value}" data-write="${item.value}" title="display: ${
-        item.value
-      }" aria-pressed="${active}">${item.icon}<span>${esc(item.label)}</span></button>`;
-    }).join('');
-
-    const isOther = !DISPLAY_ITEMS.some((item) => item.value === current);
-    const others = isOther && !OTHER_DISPLAY.includes(current) ? [current, ...OTHER_DISPLAY] : OTHER_DISPLAY;
-    const options = [
-      `<option value=""${isOther ? '' : ' selected'}>Other…</option>`,
-      ...others.map(
-        (item) => `<option value="${esc(item)}"${isOther && item === current ? ' selected' : ''}>${esc(item)}</option>`,
-      ),
-    ].join('');
-
-    return `<div class="cubolt-lay-section">
-      <div class="cubolt-lay-row cubolt-lay-row--stack${api.hasValue('display') ? ' has-value' : ''}" data-prop-row="display">
-        <div class="cubolt-lay-row__label">
-          <span>Display</span><button type="button" class="gjs-sm-clear" data-lay-clear="display" title="Clear Display" aria-label="Clear Display">&times;</button>
-          <select class="cubolt-lay-mini-select" data-lay-display-more aria-label="Other display value">${options}</select>
+    return `<section class="cb-group lay-group${open ? ' is-open' : ''}">
+      <div class="cb-group__head">
+        <button type="button" class="cb-group__toggle" data-lay-group="${id}" aria-expanded="${open}">
+          ${CHEVRON}${esc(title)}
+        </button>
+        <div class="cb-group__tools">
+          <button type="button" class="cb-iconbtn" data-lay-reset="${esc(resetProps.join(','))}" title="Reset ${esc(
+            title,
+          )}" aria-label="Reset ${esc(title)}">${REFRESH}</button>
         </div>
-        <div class="cubolt-lay-display" role="group" aria-label="Display">${buttons}</div>
       </div>
-    </div>`;
+      <div class="cb-group__body">${body}</div>
+    </section>`;
   };
 
-  const flexAxes = () => {
-    const direction = read('flex-direction').value;
-    return {
-      column: direction.startsWith('column'),
-      mainReverse: direction.endsWith('reverse'),
-      crossReverse: read('flex-wrap').value === 'wrap-reverse',
-    };
-  };
+  const selectOptions = (values, labels = null) =>
+    values
+      .map(
+        (value, index) =>
+          `<option value="${esc(value)}">${esc(labels ? labels[index] : value)}</option>`,
+      )
+      .join('');
 
   /* ------------------------------------------------------------------ *
-   * Preview + 3x3 pad
-   *
-   * The preview is a tiny real flex / grid container, so what you see is what
-   * the browser does. The nine dots on top are the pad: clicking one writes
-   * justify + align so the items land in that spot (direction aware).
+   * Preview
    * ------------------------------------------------------------------ */
 
-  const FLEX_STOPS = ['flex-start', 'center', 'flex-end'];
-  const GRID_STOPS = ['start', 'center', 'end'];
-  const PAD_LABELS = [
-    ['Top left', 'Top', 'Top right'],
-    ['Left', 'Center', 'Right'],
-    ['Bottom left', 'Bottom', 'Bottom right'],
-  ];
+  const FLEX_DIRECTIONS = new Set(['row', 'row-reverse', 'column', 'column-reverse']);
+  const FLEX_WRAPS = new Set(['nowrap', 'wrap', 'wrap-reverse']);
+  const JUSTIFY_VALUES = new Set(['flex-start', 'flex-end', 'center', 'space-between', 'space-around', 'space-evenly', 'stretch']);
+  const ALIGN_VALUES = new Set(['stretch', 'flex-start', 'flex-end', 'center', 'baseline']);
+  const ALIGN_CONTENT_VALUES = new Set(['stretch', 'flex-start', 'flex-end', 'center', 'space-between', 'space-around', 'space-evenly']);
 
-  const flip = (index, reversed) => (reversed ? 2 - index : index);
-
-  const DISTRIBUTED = ['space-between', 'space-around', 'space-evenly'];
-  const STRETCH_PROPS = ['align-items', 'justify-items'];
-
-  // An explicit space-* (justify) or stretch (align) already suits the centre
-  // position, so the pad keeps it instead of replacing it with `center`.
-  const suitsCentre = (prop) => {
-    const { value, source } = read(prop);
-    if (source === 'computed') return false;
-    const current = canon(prop, value);
-    return STRETCH_PROPS.includes(prop) ? current === 'stretch' : DISTRIBUTED.includes(current);
-  };
-
-  // The two properties a pad cell sets: [{ prop, index, value }].
-  const padTargets = (kind, x, y) => {
-    const stops = kind === 'grid' ? GRID_STOPS : FLEX_STOPS;
-    const target = (prop, index) => ({ prop, index, value: stops[index] });
-
-    if (kind === 'grid') return [target('justify-items', x), target('align-items', y)];
-
-    const { column, mainReverse, crossReverse } = flexAxes();
-    return [
-      target('justify-content', flip(column ? y : x, mainReverse)),
-      target('align-items', flip(column ? x : y, crossReverse)),
-    ];
-  };
-
-  // Which stop (0 start, 1 centre, 2 end) a property currently sits on, or -1.
-  const stopIndex = (prop) => {
-    const index = FLEX_STOPS.indexOf(canon(prop, read(prop).value));
-    if (index !== -1) return index;
-    return suitsCentre(prop) ? 1 : -1;
-  };
-
-  // The cell the current values point at, or null.
-  const padActive = (kind) => {
-    if (kind === 'grid') {
-      const x = stopIndex('justify-items');
-      const y = stopIndex('align-items');
-      return x === -1 || y === -1 ? null : { x, y };
-    }
-
-    const justify = stopIndex('justify-content');
-    const align = stopIndex('align-items');
-    if (justify === -1 || align === -1) return null;
-
-    const { column, mainReverse, crossReverse } = flexAxes();
-    return column
-      ? { x: flip(align, crossReverse), y: flip(justify, mainReverse) }
-      : { x: flip(justify, mainReverse), y: flip(align, crossReverse) };
-  };
-
-  const padMarkup = (kind) => {
-    const active = padActive(kind);
-    const cells = [];
-    for (let y = 0; y < 3; y += 1) {
-      for (let x = 0; x < 3; x += 1) {
-        const on = active && active.x === x && active.y === y;
-        cells.push(
-          `<button type="button" class="cubolt-lay-pad__cell${on ? ' is-active' : ''}" data-lay-pad="${x},${y}" data-kind="${kind}" title="${
-            PAD_LABELS[y][x]
-          }" aria-label="${PAD_LABELS[y][x]}" aria-pressed="${Boolean(on)}"></button>`,
-        );
+  const parseTracks = (value) => {
+    const tokens = splitTokens(value);
+    const out = [];
+    tokens.forEach((token) => {
+      const repeat = token.match(/^repeat\(\s*(\d+)\s*,\s*([\s\S]+)\)$/);
+      if (repeat) {
+        const count = Math.min(Number(repeat[1]), 12);
+        for (let i = 0; i < count; i += 1) out.push(repeat[2].trim());
+      } else if (token && token !== 'none') {
+        out.push(token);
       }
-    }
-    return `<div class="cubolt-lay-pad" role="group" aria-label="Alignment pad">${cells.join('')}</div>`;
+    });
+    return out;
   };
 
-  const lengthOrDefault = (value, fallback) =>
-    /^-?[\d.]+(px|em|rem|%|vw|vh|vmin|vmax|ch)?$/.test(value) ? value : fallback;
-
-  const gapCss = () => {
-    const gap = (prop) => lengthOrDefault(read(prop).value, '0px');
-    return [`row-gap:clamp(2px,${gap('row-gap')},8px)`, `column-gap:clamp(2px,${gap('column-gap')},8px)`];
+  const gridCounts = () => {
+    const cols = parseTracks(api.hasValue('grid-template-columns') ? api.getValue('grid-template-columns', '') : '').length;
+    const rows = parseTracks(api.hasValue('grid-template-rows') ? api.getValue('grid-template-rows', '') : '').length;
+    return { cols, rows };
   };
 
-  // Wrapping only shows when the box is a little tight, so it narrows slightly while wrap is on.
-  const flexPreviewCss = () => {
-    const { column } = flexAxes();
-    const wrapValue = read('flex-wrap').value;
-    const wrapped = wrapValue !== 'nowrap';
+  const keyword = (raw, fallback) => String(raw ?? '').trim().toLowerCase().replace(/\s+/g, ' ') || fallback;
 
-    // A lone nowrap line fills the whole box, which would stretch the items to
-    // its full size. Letting the line size itself and centring it keeps stretch
-    // subtle and in the middle, where the pad shows it.
-    const stretchesLine = !wrapped && canon('align-items', read('align-items').value) === 'stretch';
+  const alignKeyword = (raw, fallback) => {
+    let value = keyword(raw, fallback).replace(/^(safe|unsafe) /, '');
+    if (value === 'normal') value = fallback;
+    if (value === 'start' || value === 'left') value = 'flex-start';
+    if (value === 'end' || value === 'right') value = 'flex-end';
+    if (value === 'first baseline' || value === 'last baseline') value = 'baseline';
+    return value;
+  };
 
-    return [
-      'display:flex',
-      `flex-direction:${read('flex-direction').value}`,
-      `flex-wrap:${stretchesLine ? 'wrap' : wrapValue}`,
-      `justify-content:${read('justify-content').value}`,
-      `align-items:${read('align-items').value}`,
-      `align-content:${stretchesLine ? 'center' : read('align-content').value}`,
-      ...gapCss(),
-      wrapped ? (column ? 'height:64px' : 'width:98px') : '',
+  // A short, visual gap for the preview stage (the real value stays in the field).
+  // Null means the value is not a plain length (e.g. `normal`), so the preview
+  // falls back to its sample spacing.
+  const gapPx = (prop) => {
+    const raw = String(read(prop).value ?? '').trim();
+    if (!raw || raw === 'normal') return null;
+    const match = raw.match(/^(-?(?:\d+\.?\d*|\.\d+))\s*(px|%|em|rem|vw|vh)?$/i);
+    if (!match) return null;
+    const number = Number.parseFloat(match[1]);
+    if (!Number.isFinite(number)) return null;
+    const value = Math.max(0, number);
+    const unit = (match[2] || 'px').toLowerCase();
+    const scale = { px: 1, '%': 1.2, em: 8, rem: 8, vw: 2, vh: 2 }[unit] ?? 1;
+    return Math.round(Math.min(12, value * scale));
+  };
+
+  const flexPreview = () => {
+    const directionRaw = keyword(read('flex-direction').value, 'row');
+    const direction = FLEX_DIRECTIONS.has(directionRaw) ? directionRaw : 'row';
+    const column = direction.startsWith('column');
+    const wrapRaw = keyword(read('flex-wrap').value, 'nowrap');
+    const wrap = FLEX_WRAPS.has(wrapRaw) ? wrapRaw : 'nowrap';
+    const wraps = wrap !== 'nowrap';
+    let justify = alignKeyword(read('justify-content').value, 'flex-start');
+    if (!JUSTIFY_VALUES.has(justify) || justify === 'stretch') justify = 'flex-start';
+    let align = alignKeyword(read('align-items').value, 'stretch');
+    if (!ALIGN_VALUES.has(align)) align = 'stretch';
+    const alignContent = alignKeyword(read('align-content').value, 'stretch');
+    const rowGap = gapPx('row-gap');
+    const columnGap = gapPx('column-gap');
+    const style = [
+      `flex-direction:${direction}`,
+      `flex-wrap:${wrap}`,
+      `justify-content:${justify}`,
+      `align-items:${align}`,
+      `align-content:${ALIGN_CONTENT_VALUES.has(alignContent) ? alignContent : 'stretch'}`,
+      `row-gap:${rowGap ?? 8}px`,
+      `column-gap:${columnGap ?? 8}px`,
+    ].join(';');
+    const count = column ? 4 : 5;
+    const cells = Array.from({ length: count }, () => '<i></i>').join('');
+    return `<div class="cb-prev"><div class="cb-flexprev${column ? ' is-col' : ''}${
+      wraps ? ' is-wrap' : ''
+    } is-align-${align}" data-lay-prev="flex" style="${style}">${cells}</div></div>`;
+  };
+
+  const isGridDisplay = (display) => /^(inline-)?grid$/.test(display);
+  const isFlexDisplay = (display) => /^(inline-)?flex$/.test(display);
+
+  const gridPreview = () => {
+    const { cols: explicitCols, rows: explicitRows } = gridCounts();
+    const c = Math.max(1, Math.min(explicitCols || 2, 6));
+    const r = Math.max(1, Math.min(explicitRows || 2, 4));
+    const rowGap = gapPx('row-gap') ?? 4;
+    const columnGap = gapPx('column-gap') ?? 4;
+    const style = `grid-template-columns:repeat(${c},minmax(0,1fr));grid-template-rows:repeat(${r},minmax(0,1fr));gap:${rowGap}px ${columnGap}px`;
+    const cells = Array.from(
+      { length: Math.min(c * r, 24) },
+      (_, index) => `<i${index === 0 ? ' class="is-on"' : ''}></i>`,
+    ).join('');
+    return `<div class="cb-gridprev" data-lay-prev="grid" style="${style}">${cells}</div>`;
+  };
+
+  const blockPreview = (display) => {
+    const inline = display === 'inline' || display === 'inline-block';
+    const hidden = display === 'none';
+    const contents = display === 'contents';
+    const classes = [
+      'cb-blockprev',
+      inline ? (display === 'inline' ? 'is-inline' : 'is-inline-block') : '',
+      hidden ? 'is-none' : '',
+      contents ? 'is-contents' : '',
     ]
       .filter(Boolean)
-      .join(';');
-  };
-
-  // "repeat(3, 1fr)" and "1fr 2fr 1fr" both mean three tracks.
-  const trackCount = (value, fallback) => {
-    if (/auto-(fit|fill)/.test(value)) return 3;
-    const repeat = value.match(/repeat\(\s*(\d+)/);
-    const count = repeat ? Number(repeat[1]) : splitTokens(value).length;
-    return count ? Math.min(count, 4) : fallback;
-  };
-
-  const gridShape = () => ({
-    columns: trackCount(api.getValue('grid-template-columns', ''), 2),
-    rows: trackCount(api.getValue('grid-template-rows', ''), 2),
-  });
-
-  const gridPreviewCss = () => {
-    const { columns, rows } = gridShape();
-    return [
-      'display:grid',
-      `grid-template-columns:repeat(${columns},1fr)`,
-      `grid-template-rows:repeat(${rows},1fr)`,
-      `justify-items:${read('justify-items').value}`,
-      `align-items:${read('align-items').value}`,
-      ...gapCss(),
-    ].join(';');
-  };
-
-  const previewBlock = (kind) => {
-    const isGrid = kind === 'grid';
-    const { column } = flexAxes();
-    const { columns, rows } = gridShape();
-    const itemCount = isGrid ? Math.min(columns * rows, 6) : 3;
-    const classes = ['cubolt-lay-preview__box', isGrid ? 'is-grid' : '', !isGrid && column ? 'is-column' : '']
-      .filter(Boolean)
       .join(' ');
+    return `<div class="cb-prev"><div class="${classes}" data-lay-prev="block"><i></i><i></i><i></i></div></div>`;
+  };
 
-    return `<div class="cubolt-lay-preview"><div class="${classes}" data-lay-preview="${kind}" style="${esc(
-      isGrid ? gridPreviewCss() : flexPreviewCss(),
-    )}">${'<i></i>'.repeat(itemCount)}${padMarkup(kind)}</div></div>`;
+  const previewBlock = () => {
+    const display = keyword(read('display').value, 'block');
+    if (isGridDisplay(display)) return gridPreview();
+    if (isFlexDisplay(display)) return flexPreview();
+    return blockPreview(display);
   };
 
   const syncPreview = () => {
-    const box = panel.querySelector('[data-lay-preview]');
-    if (!box) return;
-    const isGrid = box.dataset.layPreview === 'grid';
-    box.setAttribute('style', isGrid ? gridPreviewCss() : flexPreviewCss());
-    box.classList.toggle('is-column', !isGrid && flexAxes().column);
+    const slot = panel?.querySelector('[data-lay-prev-slot]');
+    if (!slot) return;
+    const markup = previewBlock();
+    if (slot.__layPrev === markup) return;
+    slot.__layPrev = markup;
+    slot.innerHTML = markup;
   };
 
   /* ------------------------------------------------------------------ *
-   * Flex + grid containers
+   * Display + flex container
    * ------------------------------------------------------------------ */
+
+  const displayBlock = () => {
+    const state = read('display');
+    const current = canon('display', state.value);
+    const matched = DISPLAY_ITEMS.some((item) => item.value === current);
+    const buttons = vizTabs(DISPLAY_ITEMS, { prop: 'display' });
+    const chip = !matched && state.value
+      ? `<button type="button" class="lay-custom" data-lay-clear="display" title="Custom value. Click to clear."><span>${esc(
+          state.value,
+        )}</span><span aria-hidden="true">&times;</span></button>`
+      : '';
+    return row('Display', ['display'], buttons + chip, { stack: true });
+  };
+
+  const GAP_UNITS = ['px', '%', 'em', 'rem', 'vw', 'vh'];
+
+  // Stored values look like "24px": show the number in the field and the unit
+  // in the adjoining select instead of repeating both next to each other.
+  const splitGapValue = (raw) => {
+    const text = String(raw ?? '').trim();
+    const match = text.match(/^(-?(?:\d+\.?\d*|\.\d+))([a-z%]+)$/i);
+    if (match && GAP_UNITS.includes(match[2].toLowerCase())) {
+      return { number: match[1], unit: match[2].toLowerCase() };
+    }
+    return { number: text, unit: 'px' };
+  };
+
+  const gapField = (prop, icon, label, raw) => {
+    const { number, unit } = splitGapValue(raw);
+    const options = GAP_UNITS.map(
+      (item) => `<option value="${item}"${item === unit ? ' selected' : ''}>${item}</option>`,
+    ).join('');
+    return `<div class="gjs-field cubolt-field lay-gap-field">
+      <span class="lay-affix lay-affix--pre" title="${esc(label)}">${icon}</span>
+      <input data-style-input="${esc(prop)}" value="${esc(number)}" placeholder="0" inputmode="decimal" spellcheck="false" aria-label="${esc(
+        prop,
+      )}" />
+      <select class="cubolt-field__unit" data-unit-for="${esc(prop)}" aria-label="${esc(prop)} unit">${options}</select>
+    </div>`;
+  };
 
   const gapRow = () => {
     const rowGap = fieldValue('row-gap');
     const columnGap = fieldValue('column-gap');
-    const split = gapSplit || rowGap !== columnGap;
-    const units = ['px', 'em', 'rem', '%', 'vw', 'vh'];
-
-    const link = `<button type="button" class="cubolt-lay-link${split ? '' : ' is-linked'}" data-lay-gap-link title="${
-      split ? 'Link row and column gap' : 'Set row and column gap separately'
-    }" aria-pressed="${!split}">${ICON.link}</button>`;
-
-    // The linked field edits the `gap` shorthand, so it shows the shared value.
-    const fields = split
-      ? `<div class="cubolt-lay-gap__split">
-          <label class="cubolt-lay-gap__cell" title="column-gap"><span>&harr;</span>${unitField('column-gap', units)}</label>
-          <label class="cubolt-lay-gap__cell" title="row-gap"><span>&varr;</span>${unitField('row-gap', units)}</label>
-        </div>`
-      : `<div class="cubolt-lay-gap__single">${unitField('gap', units, '0', rowGap)}</div>`;
-
-    return row('Gap', ['row-gap', 'column-gap'], `<div class="cubolt-lay-gap">${fields}${link}</div>`);
+    return row(
+      'Gap',
+      ['row-gap', 'column-gap'],
+      `<div class="cb-cols-2">
+        ${gapField('column-gap', FLEX_ROW_ICON, 'Column gap', columnGap)}
+        ${gapField('row-gap', FLEX_COL_ICON, 'Row gap', rowGap)}
+      </div>`,
+      { active: withShorthands(['row-gap', 'column-gap']).some((prop) => api.hasValue(prop)) },
+    );
   };
 
-  const flexBlock = () => {
-    const { column } = flexAxes();
-    const wraps = read('flex-wrap').value !== 'nowrap';
-    return section([
-      previewBlock('flex'),
-      row('Direction', ['flex-direction'], buttonGroup('flex-direction', DIRECTION_ITEMS)),
-      row('Wrap', ['flex-wrap'], buttonGroup('flex-wrap', WRAP_ITEMS)),
-      row('Justify', ['justify-content'], buttonGroup('justify-content', JUSTIFY_ITEMS, { rotate: column ? 'cw' : '' })),
-      row('Align', ['align-items'], buttonGroup('align-items', ALIGN_ITEMS, { rotate: column ? 'ccw' : '' })),
-      wraps || api.hasValue('align-content') || fromShorthand('align-content')
-        ? row('Content', ['align-content'], buttonGroup('align-content', CONTENT_ITEMS, { rotate: column ? 'ccw' : '' }))
-        : '',
+  const flexRows = () =>
+    [
+      row('Direction', ['flex-direction'], vizTabs(DIRECTION_ITEMS, { prop: 'flex-direction' }), { stack: true }),
+      row('Wrap', ['flex-wrap'], vizTabs(WRAP_ITEMS, { prop: 'flex-wrap' }), { stack: true }),
+      row('Justify', ['justify-content'], vizTabs(JUSTIFY_ITEMS, { prop: 'justify-content' }), { stack: true }),
+      row('Align items', ['align-items'], vizTabs(ALIGN_ITEMS, { prop: 'align-items' }), { stack: true }),
       gapRow(),
-    ]);
+      row(
+        'Content',
+        ['align-content'],
+        selectField('align-content', CONTENT_VALUES),
+        { active: api.hasValue('align-content') },
+      ),
+    ].join('');
+
+  /* ------------------------------------------------------------------ *
+   * Grid container
+   * ------------------------------------------------------------------ */
+
+  const trackRow = (type) => {
+    const prop = `grid-template-${type}`;
+    const tracks = parseTracks(api.hasValue(prop) ? api.getValue(prop, '') : '');
+    const chips = tracks
+      .map(
+        (track, index) =>
+          `<span class="cb-track"><input class="lay-track__input" data-lay-track="${type}" data-index="${index}" value="${esc(
+            track,
+          )}" style="width:${Math.max(2, String(track).length)}ch" spellcheck="false" aria-label="${
+            type === 'columns' ? 'Column' : 'Row'
+          } track ${index + 1}" /><button type="button" class="cb-iconbtn" data-lay-track-remove="${type}" data-index="${index}" title="Remove" aria-label="Remove">${X_ICON}</button></span>`,
+      )
+      .join('');
+    const addLabel = type === 'columns' ? 'Add column' : 'Add row';
+    return row(
+      type === 'columns' ? 'Columns' : 'Rows',
+      [prop],
+      `<div class="cb-tracks">${chips}<button type="button" class="cb-track cb-track--add" data-lay-track-add="${type}" title="${addLabel}" aria-label="${addLabel}">${PLUS}</button></div>`,
+      { top: true },
+    );
   };
 
-  const gridBlock = () => {
-    const current = canon('grid-template-columns', api.getValue('grid-template-columns', ''));
-    const chips = COLUMN_PRESETS.map((preset) => {
-      const active = canon('grid-template-columns', preset.value) === current;
-      return `<button type="button" class="cubolt-lay-btn cubolt-lay-btn--text${
-        active ? ' is-active' : ''
-      }" data-lay-set="grid-template-columns" data-value="${esc(preset.value)}" data-write="${esc(
-        preset.value,
-      )}" title="${esc(preset.value)}" aria-pressed="${active}">${esc(preset.label)}</button>`;
+  const activeGridPreset = () => {
+    const { cols, rows } = gridCounts();
+    if (cols === 0 && rows === 0) return '2x2';
+    if (cols === 2 && rows === 2) return '2x2';
+    if (cols === 1) return '1';
+    if (cols === 2) return '2';
+    if (cols === 3) return '3';
+    if (cols === 12) return '12';
+    return '';
+  };
+
+  const gridRows = () => {
+    const preset = activeGridPreset();
+    const presets = GRID_PRESETS.map((item) => {
+      const active = item.id === preset;
+      const label = item.label;
+      return `<button type="button" role="tab" class="cb-tab cb-tab--viz${active ? ' is-active' : ''}" data-lay-grid-preset="${
+        item.id
+      }" title="${esc(label)}" aria-label="${esc(label)}" aria-selected="${active}">${item.icon}</button>`;
     }).join('');
 
-    return section([
-      previewBlock('grid'),
-      row(
-        'Columns',
-        ['grid-template-columns'],
-        `<div class="cubolt-lay-stack"><div class="cubolt-lay-btns cubolt-lay-btns--fill">${chips}</div>${textField(
-          'grid-template-columns',
-          'e.g. 1fr 2fr or repeat(3, 1fr)',
-          api.getValue('grid-template-columns', ''),
-        )}</div>`,
-      ),
-      row(
-        'Rows',
-        ['grid-template-rows'],
-        textField('grid-template-rows', 'e.g. auto 1fr', api.getValue('grid-template-rows', '')),
-      ),
+    const flow = read('grid-auto-flow').value.trim().toLowerCase();
+    const flowItems = [
+      { value: 'row', label: 'Row', active: !flow.includes('column') && !flow.includes('dense') },
+      { value: 'column', label: 'Column', active: flow.includes('column') && !flow.includes('dense') },
+      { value: 'dense', label: 'Dense', active: flow.includes('dense') },
+    ]
+      .map(
+        (item) =>
+          `<button type="button" role="tab" class="cb-tab cb-tab--sm${item.active ? ' is-active' : ''}" data-lay-set="grid-auto-flow" data-value="${item.value}" aria-selected="${item.active}">${item.label}</button>`,
+      )
+      .join('');
+
+    const itemsActive = GRID_ALIGN_ITEMS.find((item) => {
+      const want = canon('align-items', item.write || item.value);
+      return (
+        canon('align-items', read('align-items').value) === want &&
+        canon('justify-items', read('justify-items').value) === want
+      );
+    });
+    const itemButtons = GRID_ALIGN_ITEMS.map((item) => {
+      const active = itemsActive === item;
+      return `<button type="button" role="tab" class="cb-tab cb-tab--viz${active ? ' is-active' : ''}" data-lay-set="align-items" data-write="${esc(
+        item.write || item.value,
+      )}" data-lay-pair="align-items,justify-items" title="${esc(item.label)}" aria-label="${esc(
+        item.label,
+      )}" aria-selected="${active}">${item.icon}</button>`;
+    }).join('');
+
+    return [
+      `<div class="cb-row cb-row--stack"><span class="cb-label">Presets</span><div class="cb-stack"><div class="cb-tabs cb-tabs--fill" role="tablist">${presets}</div></div></div>`,
+      trackRow('columns'),
+      trackRow('rows'),
       gapRow(),
-      row('Align', ['align-items'], buttonGroup('align-items', GRID_ALIGN_ITEMS)),
-      row('Justify', ['justify-items'], buttonGroup('justify-items', GRID_ALIGN_ITEMS, { rotate: 'cw' })),
-    ]);
+      `<div class="cb-row"><span class="cb-label">Auto flow</span><div class="cb-stack"><div class="cb-tabs cb-tabs--fill" role="tablist">${flowItems}</div></div></div>`,
+      row(
+        'Auto cols',
+        ['grid-auto-columns'],
+        `<div class="gjs-field cubolt-field"><input class="lay-mono" data-style-input="grid-auto-columns" value="${esc(
+          fieldValue('grid-auto-columns'),
+        )}" placeholder="auto" spellcheck="false" aria-label="grid-auto-columns" /></div>`,
+      ),
+      row(
+        'Auto rows',
+        ['grid-auto-rows'],
+        `<div class="gjs-field cubolt-field"><input class="lay-mono" data-style-input="grid-auto-rows" value="${esc(
+          fieldValue('grid-auto-rows'),
+        )}" placeholder="minmax(80px, auto)" spellcheck="false" aria-label="grid-auto-rows" /></div>`,
+      ),
+      row(
+        'Items',
+        ['align-items', 'justify-items'],
+        `<div class="cb-tabs cb-tabs--fill" role="tablist">${itemButtons}</div>`,
+        { stack: true },
+      ),
+    ].join('');
   };
 
   /* ------------------------------------------------------------------ *
    * Flex child
    * ------------------------------------------------------------------ */
 
-  const SIZE_PRESETS = [
-    { id: 'noshrink', label: "Don't shrink", values: ['0', '0', 'auto'] },
-    { id: 'shrink', label: 'Shrink', values: ['0', '1', 'auto'] },
-    { id: 'grow', label: 'Grow', values: ['1', '1', '0%'] },
-  ];
-
-  const isZeroLength = (value) => /^0+(\.0+)?(px|%|em|rem)?$/.test(value.trim());
-
-  const sameBasis = (a, b) => (isZeroLength(a) ? isZeroLength(b) : a.toLowerCase() === b.toLowerCase());
-
-  const activeSizePreset = () => {
-    const grow = read('flex-grow');
-    const shrink = read('flex-shrink');
-    const basis = read('flex-basis');
-    const preset = SIZE_PRESETS.find(
-      ({ values }) =>
-        Number.parseFloat(grow.value) === Number(values[0]) &&
-        Number.parseFloat(shrink.value) === Number(values[1]) &&
-        sameBasis(basis.value, values[2]),
-    );
-    const inferred = [grow, shrink, basis].every((item) => item.source === 'computed');
-    return { id: preset?.id || '', inferred };
-  };
-
-  const sizeButtons = () => {
-    const { id, inferred } = activeSizePreset();
-    const buttons = SIZE_PRESETS.map(
-      (preset) =>
-        `<button type="button" class="cubolt-lay-btn cubolt-lay-btn--text${
-          preset.id === id ? ' is-active' : ''
-        }${preset.id === id && inferred ? ' is-inferred' : ''}" data-lay-size="${preset.id}" aria-pressed="${
-          preset.id === id
-        }">${esc(preset.label)}</button>`,
-    ).join('');
-    return `<div class="cubolt-lay-btns cubolt-lay-btns--fill" role="group" aria-label="Flex sizing">${buttons}</div>`;
-  };
-
   const childBody = () =>
-    section([
-      row('Size', ['flex-grow', 'flex-shrink', 'flex-basis'], sizeButtons(), { stack: true }),
+    [
       row(
-        'Custom',
-        ['flex-grow', 'flex-shrink', 'flex-basis'],
-        `<div class="cubolt-lay-trio">
-          <label title="flex-grow"><span>Grow</span>${textField('flex-grow', '0', fieldValue('flex-grow'), 'inputmode="decimal"')}</label>
-          <label title="flex-shrink"><span>Shrink</span>${textField('flex-shrink', '1', fieldValue('flex-shrink'), 'inputmode="decimal"')}</label>
-          <label title="flex-basis"><span>Basis</span>${textField('flex-basis', 'auto', fieldValue('flex-basis'), 'data-default-unit="px"')}</label>
-        </div>`,
+        'Grow',
+        ['flex-grow'],
+        stepOnlyField('flex-grow', { placeholder: '0', shown: fieldValue('flex-grow') }),
       ),
-      row('Align self', ['align-self'], buttonGroup('align-self', SELF_ITEMS)),
+      row(
+        'Shrink',
+        ['flex-shrink'],
+        stepOnlyField('flex-shrink', { placeholder: '1', shown: fieldValue('flex-shrink') }),
+      ),
+      row(
+        'Basis',
+        ['flex-basis'],
+        unitField('flex-basis', ['px', '%', 'em', 'rem', 'vw', 'vh', 'auto'], 'auto'),
+      ),
       row(
         'Order',
         ['order'],
-        `<div class="cubolt-lay-order">${buttonGroup(
-          'order',
-          [
-            { value: '-1', label: 'First', text: 'First' },
-            { value: '9999', label: 'Last', text: 'Last' },
-          ],
-          { chip: false },
-        )}${textField('order', '0', fieldValue('order'), 'inputmode="numeric"')}</div>`,
+        stepOnlyField('order', { placeholder: '0', shown: fieldValue('order'), inputmode: 'numeric' }),
       ),
-    ]);
+      row('Align self', ['align-self'], vizTabs(ALIGN_ITEMS, { prop: 'align-self' }), { stack: true }),
+    ].join('');
+
+  /* ------------------------------------------------------------------ *
+   * Grid areas + grid child
+   * ------------------------------------------------------------------ */
+
+  const parseAreas = (value) => {
+    const rows = [];
+    const re = /["']([^"']*)["']/g;
+    let match;
+    while ((match = re.exec(String(value || '')))) {
+      rows.push(
+        match[1]
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean),
+      );
+    }
+    return rows;
+  };
+
+  const areaGrid = () => {
+    let rows = parseAreas(api.getValue('grid-template-areas', ''));
+    if (!rows.length) rows = [['', '', ''], ['', '', '']];
+    const cols = Math.min(6, Math.max(3, ...rows.map((row) => row.length)));
+    rows = rows.slice(0, 6).map((row) => {
+      const next = row.slice(0, cols);
+      while (next.length < cols) next.push('');
+      return next;
+    });
+    return rows;
+  };
+
+  const writeAreas = (rows) => {
+    const text = rows
+      .filter((row) => row.some((cell) => cell))
+      .map((row) => `"${row.map((cell) => cell || '.').join(' ')}"`)
+      .join(' ');
+    api.setStyle('grid-template-areas', text);
+  };
+
+  const areasBody = () => {
+    const rows = areaGrid();
+    const inputs = rows
+      .flatMap((row, r) =>
+        row.map((cell, c) => {
+          const dot = cell === '.' ? '' : cell;
+          return `<input class="${dot ? '' : 'is-empty'}" data-lay-area data-row="${r}" data-col="${c}" value="${esc(
+            dot,
+          )}" placeholder="." aria-label="Area row ${r + 1} column ${c + 1}" spellcheck="false" />`;
+        }),
+      )
+      .join('');
+    return `<div class="cb-areas" style="grid-template-columns:repeat(${rows[0].length},minmax(0,1fr))">${inputs}</div>
+      <div class="cb-inline">
+        <button type="button" class="cb-btn cb-btn--sm" data-lay-areas="row">${PLUS}Row</button>
+        <button type="button" class="cb-btn cb-btn--sm" data-lay-areas="column">${PLUS}Column</button>
+        <button type="button" class="cb-btn cb-btn--sm" data-lay-areas="merge">${COLUMNS_ICON}Merge</button>
+      </div>
+      <p class="cb-hint">Name cells, then set a child's <code>grid-area</code> to the same name.</p>`;
+  };
+
+  const gridLineField = (label, prop, icon) => `
+    <div class="cb-row">
+      <span class="cb-label">${esc(label)}</span>
+      <div class="cb-stack">
+        <div class="cb-cols-2">
+          <div class="gjs-field cubolt-field lay-affix-field">
+            <span class="lay-affix lay-affix--pre">${icon}</span>
+            <input data-style-input="${esc(prop)}-start" value="${esc(fieldValue(`${prop}-start`))}" placeholder="auto" inputmode="decimal" spellcheck="false" aria-label="${esc(
+              prop,
+            )}-start" />
+          </div>
+          <div class="gjs-field cubolt-field">
+            <input data-style-input="${esc(prop)}-end" value="${esc(fieldValue(`${prop}-end`))}" placeholder="auto" inputmode="decimal" spellcheck="false" aria-label="${esc(
+              prop,
+            )}-end" />
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  const gridSelf = () => {
+    const activeItem = GRID_ALIGN_ITEMS.find((item) => {
+      const want = canon('align-self', item.write || item.value);
+      return (
+        canon('align-self', read('align-self').value) === want &&
+        canon('justify-self', read('justify-self').value) === want
+      );
+    });
+    const buttons = GRID_ALIGN_ITEMS.map((item) => {
+      const active = activeItem === item;
+      return `<button type="button" role="tab" class="cb-tab cb-tab--viz${active ? ' is-active' : ''}" data-lay-set="align-self" data-write="${esc(
+        item.write || item.value,
+      )}" data-lay-pair="align-self,justify-self" title="${esc(item.label)}" aria-label="${esc(
+        item.label,
+      )}" aria-selected="${active}">${item.icon}</button>`;
+    }).join('');
+    return row(
+      'Self',
+      ['align-self', 'justify-self'],
+      `<div class="cb-tabs cb-tabs--fill" role="tablist">${buttons}</div>`,
+      { stack: true },
+    );
+  };
+
+  const gridChildBody = () =>
+    [
+      gridLineField('Column', 'grid-column', FLEX_ROW_ICON),
+      gridLineField('Row', 'grid-row', FLEX_COL_ICON),
+      row(
+        'Area',
+        ['grid-area'],
+        `<div class="gjs-field cubolt-field"><input class="lay-mono" data-style-input="grid-area" value="${esc(
+          fieldValue('grid-area'),
+        )}" placeholder="auto" spellcheck="false" aria-label="grid-area" /></div>`,
+      ),
+      gridSelf(),
+    ].join('');
 
   /* ------------------------------------------------------------------ *
    * Position
    * ------------------------------------------------------------------ */
 
-  const insetCell = (prop, area) =>
-    `<label class="cubolt-lay-inset__cell cubolt-lay-inset__cell--${area}" title="${prop}"><input data-style-input="${prop}" data-default-unit="px" value="${esc(
-      fieldValue(prop),
-    )}" placeholder="auto" spellcheck="false" aria-label="${prop}" /></label>`;
-
-  const positionSelect = (position) => {
-    const items = POSITION_VALUES.includes(position) ? POSITION_VALUES : [position, ...POSITION_VALUES];
-    const options = items
-      .map((item) => `<option value="${esc(item)}"${item === position ? ' selected' : ''}>${esc(item)}</option>`)
-      .join('');
-    return `<select data-style-input="position" aria-label="position">${options}</select>`;
-  };
-
-  // The centre box is the position type itself; the four fields around it are the offsets.
-  const insetBox = (position) =>
-    `<div class="cubolt-lay-inset${position === 'static' ? ' is-off' : ''}">
-      ${insetCell('top', 'top')}${insetCell('left', 'left')}
-      <div class="cubolt-lay-inset__box" data-pos="${esc(position)}">${positionSelect(position)}</div>
-      ${insetCell('right', 'right')}${insetCell('bottom', 'bottom')}
-    </div>`;
+  const POSITION_UNITS = ['px', '%', 'em', 'rem', 'vw', 'vh', 'auto'];
 
   const positionBody = () =>
-    section([
+    [
+      `<div class="cb-prev"><div class="cb-posprev"><i></i></div></div>`,
+      row('Type', ['position'], vizTabs(POSITION_ITEMS, { prop: 'position' }), { stack: true }),
+      `<div class="cb-cross">
+        <div class="t">${unitField('top', POSITION_UNITS, 'auto')}</div>
+        <div class="l">${unitField('left', POSITION_UNITS, 'auto')}</div>
+        <div class="cb-cross__c">${BOX_ICON}</div>
+        <div class="r">${unitField('right', POSITION_UNITS, 'auto')}</div>
+        <div class="b">${unitField('bottom', POSITION_UNITS, 'auto')}</div>
+      </div>`,
       row(
-        'Position',
-        ['position', 'top', 'right', 'bottom', 'left'],
-        insetBox(read('position').value),
-        { stack: true },
+        'Z-index',
+        ['z-index'],
+        stepOnlyField('z-index', {
+          placeholder: 'auto',
+          shown: api.getValue('z-index', ''),
+          inputmode: 'numeric',
+        }),
       ),
-      row('Z-index', ['z-index'], textField('z-index', 'auto', api.getValue('z-index', ''))),
-    ]);
+      row('Float', ['float'], vizTabs(FLOAT_ITEMS, { prop: 'float' }), { stack: true }),
+      row(
+        'Clear',
+        ['clear'],
+        selectField('clear', CLEAR_VALUES),
+        { active: api.hasValue('clear') },
+      ),
+      row(
+        'Isolation',
+        ['isolation'],
+        textTabs(
+          ISOLATION_VALUES.map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) })),
+          { prop: 'isolation' },
+        ),
+        { active: api.hasValue('isolation') },
+      ),
+    ].join('');
 
   /* ------------------------------------------------------------------ *
-   * Overflow & flow
+   * Flow + advanced
    * ------------------------------------------------------------------ */
 
   const flowBody = () =>
-    section([
+    [
       row(
-        'Overflow',
-        ['overflow-x', 'overflow-y'],
-        buttonGroup('overflow', OVERFLOW_ITEMS, { clear: ['overflow-x', 'overflow-y'] }),
+        'Visibility',
+        ['visibility'],
+        textTabs(
+          VISIBILITY_VALUES.map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) })),
+          { prop: 'visibility' },
+        ),
         { stack: true },
       ),
-      row('Visibility', ['visibility'], buttonGroup('visibility', VISIBILITY_ITEMS)),
-      row('Float', ['float'], buttonGroup('float', FLOAT_ITEMS)),
-      row('Clear', ['clear'], buttonGroup('clear', CLEAR_ITEMS)),
-      row('Sizing', ['box-sizing'], buttonGroup('box-sizing', BOX_SIZING_ITEMS)),
-      row('V-align', ['vertical-align'], selectField('vertical-align', VERTICAL_ALIGN_VALUES, read('vertical-align'))),
-    ]);
-
-  /* ------------------------------------------------------------------ *
-   * Advanced
-   * ------------------------------------------------------------------ */
+      row(
+        'V-align',
+        ['vertical-align'],
+        selectField('vertical-align', VERTICAL_ALIGN_VALUES),
+        { active: api.hasValue('vertical-align') },
+      ),
+    ].join('');
 
   const advancedBody = () =>
-    `<div class="cubolt-lay-section cubolt-lay-adv">${ADVANCED_PROPS.map(
-      ([prop, placeholder]) =>
-        `<label class="cubolt-lay-adv__row"><span>${esc(prop)}</span>${textField(
-          prop,
-          placeholder,
-          api.getValue(prop, ''),
-        )}</label>`,
+    `<div class="lay-adv">${ADVANCED_PROPS.map(
+      ([prop, placeholder]) => `<div class="cb-row">
+        <span class="cb-label" title="${esc(prop)}">${esc(prop)}</span>
+        <div class="cb-stack">
+          <div class="gjs-field cubolt-field"><input data-style-input="${esc(prop)}" value="${esc(
+            api.getValue(prop, ''),
+          )}" placeholder="${esc(placeholder)}" spellcheck="false" aria-label="${esc(prop)}" /></div>
+        </div>
+      </div>`,
     ).join('')}</div>`;
 
   /* ------------------------------------------------------------------ *
@@ -923,22 +1143,46 @@
    * ------------------------------------------------------------------ */
 
   const renderLayout = () => {
+    const open = openGroups.has('layout');
     const display = read('display').value;
-    const isFlex = /^(inline-)?flex$/.test(display);
-    const isGrid = /^(inline-)?grid$/.test(display);
+    const isGrid = isGridDisplay(display);
+    const isFlex = isFlexDisplay(display);
 
-    return `<div class="cubolt-layout">
-      ${displayBlock()}
-      ${isFlex ? flexBlock() : ''}
-      ${isGrid ? gridBlock() : ''}
-      ${group('child', 'Flex child', childBody())}
-      ${group('position', 'Position', positionBody())}
-      ${group('flow', 'Overflow & flow', flowBody())}
-      ${group('advanced', 'Advanced', advancedBody())}
+    const main = [
+      `<div class="lay-prev-slot" data-lay-prev-slot>${previewBlock()}</div>`,
+      displayBlock(),
+      isFlex ? flexRows() : isGrid ? gridRows() : '',
+      isGrid ? '' : '',
+    ]
+      .filter(Boolean)
+      .join('');
+
+    return `<div class="cubolt-layout lay">
+      <section class="cb-group lay-group lay-group--root${open ? ' is-open' : ''}">
+        <div class="cb-group__head">
+          <button type="button" class="cb-group__toggle" data-lay-group="layout" aria-expanded="${open}">
+            ${CHEVRON}Layout
+          </button>
+          <div class="cb-group__tools">
+            <button type="button" class="cb-iconbtn" data-lay-reset="${esc(ALL_LAYOUT_PROPS.join(','))}" title="Reset Layout" aria-label="Reset Layout">${REFRESH}</button>
+          </div>
+        </div>
+        <div class="cb-group__body">
+          <div class="lay-main">${main}</div>
+          <div class="lay-subs">
+            ${group('child', 'Flex child', childBody(), CHILD_PROPS)}
+            ${isGrid ? group('areas', 'Areas', areasBody(), ['grid-template-areas']) : ''}
+            ${isGrid ? group('grid-child', 'Grid child', gridChildBody(), GRID_CHILD_PROPS) : ''}
+            ${group('position', 'Position', positionBody(), POSITION_PROPS)}
+            ${group('flow', 'Overflow & flow', flowBody(), FLOW_PROPS)}
+            ${group('advanced', 'Advanced', advancedBody(), ADVANCED_PROPS_LIST)}
+          </div>
+        </div>
+      </section>
     </div>`;
   };
 
-  api.replaceSectors(['general', 'flex', 'flex-item'], {
+  api.replaceSectors(['layout', 'general', 'flex', 'flex-item'], {
     id: 'layout',
     label: 'Layout',
     render: renderLayout,
@@ -950,84 +1194,121 @@
 
   const clearProps = (props) => props.forEach((prop) => api.setStyle(prop, ''));
 
-  // Clicking the active button clears it; clicking another one sets it.
   const setOrToggle = (prop, value) => {
-    const { value: current, source } = readEffective(prop);
-    const same = source !== 'computed' && canon(prop, current) === canon(prop, value);
-
-    if (prop === 'overflow' && same) {
-      clearProps(['overflow-x', 'overflow-y']);
+    const current = read(prop);
+    const same =
+      current.source !== 'computed' && canon(prop, current.value) === canon(prop, value);
+    if (prop === 'grid-auto-flow') {
+      const active = canonicalFlow(current.value) === canonicalFlow(value);
+      api.setStyle(prop, active ? '' : value);
       return;
     }
     api.setStyle(prop, same ? '' : value);
   };
 
-  // Clicking the active cell clears what the pad set; any other cell sets it.
-  // A kept space-* / stretch value is never touched by a centre click.
-  const applyPad = (kind, x, y) => {
-    const active = padActive(kind);
-    const isActive = Boolean(active && active.x === x && active.y === y);
-
-    padTargets(kind, x, y)
-      .filter(({ prop, index }) => !(index === 1 && suitsCentre(prop)))
-      .forEach(({ prop, value }) => api.setStyle(prop, isActive ? '' : value));
+  const canonicalFlow = (value) => {
+    const text = String(value || 'row').trim().toLowerCase();
+    if (text.includes('dense')) return 'dense';
+    if (text.includes('column')) return 'column';
+    return 'row';
   };
 
-  const applySizePreset = (id) => {
-    const { id: current, inferred } = activeSizePreset();
-    const props = ['flex-grow', 'flex-shrink', 'flex-basis'];
-    if (id === current && !inferred) {
-      clearProps(props);
+  const writeTracks = (type, tracks) => {
+    const prop = `grid-template-${type}`;
+    const clean = tracks.map((item) => item.trim()).filter(Boolean);
+    api.setStyle(prop, clean.length ? clean.join(' ') : '');
+  };
+
+  const addTrack = (type) => {
+    const prop = `grid-template-${type}`;
+    const existing = parseTracks(api.hasValue(prop) ? api.getValue(prop, '') : '');
+    // With no explicit tracks the preview shows the default 2 x 2 sample, so
+    // start from that rather than collapsing it to a single track.
+    const tracks = existing.length
+      ? existing
+      : type === 'columns'
+        ? ['1fr', '1fr']
+        : ['auto', 'auto'];
+    tracks.push(type === 'columns' ? '1fr' : 'auto');
+    writeTracks(type, tracks);
+  };
+
+  const removeTrack = (type, index) => {
+    const prop = `grid-template-${type}`;
+    const tracks = parseTracks(api.hasValue(prop) ? api.getValue(prop, '') : '');
+    tracks.splice(index, 1);
+    writeTracks(type, tracks);
+  };
+
+  const applyGridPreset = (id) => {
+    const preset = GRID_PRESETS.find((item) => item.id === id);
+    if (!preset) return;
+    api.setStyle('grid-template-columns', preset.columns);
+    if (preset.rows) api.setStyle('grid-template-rows', preset.rows);
+  };
+
+  const commitTrackInput = (input) => {
+    const type = input.dataset.layTrack;
+    const nodes = [...(panel?.querySelectorAll(`.cubolt-layout [data-lay-track="${type}"]`) || [])];
+    const values = nodes.map((node) => node.value);
+    writeTracks(type, values);
+    syncPreview();
+    const remaining = values.map((value) => value.trim()).filter(Boolean).length;
+    if (remaining !== nodes.length) {
+      // A cleared track drops its chip; blur first so the repaint does not
+      // replace a focused input mid-change.
+      input.blur?.();
+      api.refresh();
       return;
     }
-    const preset = SIZE_PRESETS.find((item) => item.id === id);
-    props.forEach((prop, index) => api.setStyle(prop, preset.values[index]));
+    nodes.forEach((node) => {
+      node.style.width = `${Math.max(2, node.value.trim().length)}ch`;
+    });
   };
 
-  const toggleGapLink = () => {
-    const rowGap = fieldValue('row-gap');
-    const columnGap = fieldValue('column-gap');
-    if (gapSplit || rowGap !== columnGap) {
-      // Linking: both axes take the column value.
-      gapSplit = false;
-      const merged = columnGap || rowGap;
-      if (merged) api.setStyle('gap', merged);
-    } else {
-      gapSplit = true;
+  const applyAreasAction = (action) => {
+    const rows = areaGrid();
+    if (action === 'row') {
+      rows.push(Array(rows[0].length).fill(''));
+    } else if (action === 'column') {
+      if (rows[0].length < 6) rows.forEach((row) => row.push(''));
+    } else if (action === 'merge') {
+      let target = areaFocus;
+      if (!target) {
+        rows.some((row, r) =>
+          row.some((cell, c) => {
+            if (!cell) return false;
+            target = { row: r, col: c };
+            return true;
+          }),
+        );
+      }
+      if (!target) {
+        api.toast?.('Select a named area cell to merge');
+        return;
+      }
+      const source = rows[target.row]?.[target.col] || '';
+      const nextCol = target.col + 1;
+      if (!source || nextCol >= (rows[target.row]?.length || 0)) {
+        api.toast?.('No adjacent cell to merge');
+        return;
+      }
+      rows[target.row][nextCol] = source;
     }
+    writeAreas(rows);
+    areaFocus = null;
+    api.refresh();
   };
+
+  panel?.addEventListener('focusin', (event) => {
+    const area = event.target.closest?.('[data-lay-area]');
+    if (area) areaFocus = { row: Number(area.dataset.row), col: Number(area.dataset.col) };
+  });
 
   panel?.addEventListener('click', (event) => {
-    const set = event.target.closest('[data-lay-set]');
-    if (set) {
-      setOrToggle(set.dataset.laySet, set.dataset.write || set.dataset.value);
-      api.refresh();
-      return;
-    }
+    const target = event.target;
 
-    const pad = event.target.closest('[data-lay-pad]');
-    if (pad) {
-      const [x, y] = pad.dataset.layPad.split(',').map(Number);
-      applyPad(pad.dataset.kind, x, y);
-      api.refresh();
-      return;
-    }
-
-    const size = event.target.closest('[data-lay-size]');
-    if (size) {
-      applySizePreset(size.dataset.laySize);
-      api.refresh();
-      return;
-    }
-
-    const clear = event.target.closest('[data-lay-clear]');
-    if (clear) {
-      clearProps(clear.dataset.layClear.split(',').filter(Boolean));
-      api.refresh();
-      return;
-    }
-
-    const groupHead = event.target.closest('[data-lay-group]');
+    const groupHead = target.closest('[data-lay-group]');
     if (groupHead) {
       const id = groupHead.dataset.layGroup;
       if (openGroups.has(id)) openGroups.delete(id);
@@ -1036,39 +1317,106 @@
       return;
     }
 
-    if (event.target.closest('[data-lay-gap-link]')) {
-      toggleGapLink();
+    const reset = target.closest('[data-lay-reset]');
+    if (reset) {
+      clearProps((reset.dataset.layReset || '').split(',').filter(Boolean));
       api.refresh();
       return;
     }
 
-    // Steppers are committed by the core handler; just keep the preview in step.
-    if (event.target.closest('[data-step-prop]')) syncPreview();
+    const clear = target.closest('[data-lay-clear]');
+    if (clear) {
+      clearProps((clear.dataset.layClear || '').split(',').filter(Boolean));
+      api.refresh();
+      return;
+    }
+
+    const setBtn = target.closest('[data-lay-set]');
+    if (setBtn) {
+      const prop = setBtn.dataset.laySet;
+      const value = setBtn.dataset.write || setBtn.dataset.value;
+      if (setBtn.dataset.layPair) {
+        const active = setBtn.getAttribute('aria-selected') === 'true';
+        setBtn.dataset.layPair
+          .split(',')
+          .filter(Boolean)
+          .forEach((name) => api.setStyle(name, active ? '' : value));
+      } else {
+        setOrToggle(prop, value);
+      }
+      api.refresh();
+      return;
+    }
+
+    const preset = target.closest('[data-lay-grid-preset]');
+    if (preset) {
+      applyGridPreset(preset.dataset.layGridPreset);
+      api.refresh();
+      return;
+    }
+
+    const trackAdd = target.closest('[data-lay-track-add]');
+    if (trackAdd) {
+      addTrack(trackAdd.dataset.layTrackAdd);
+      api.refresh();
+      return;
+    }
+
+    const trackRemove = target.closest('[data-lay-track-remove]');
+    if (trackRemove) {
+      removeTrack(trackRemove.dataset.layTrackRemove, Number(trackRemove.dataset.index));
+      api.refresh();
+      return;
+    }
+
+    const areasBtn = target.closest('[data-lay-areas]');
+    if (areasBtn) {
+      applyAreasAction(areasBtn.dataset.layAreas);
+      return;
+    }
+
+    // Steppers are committed by the core handler; keep the preview in step.
+    if (target.closest('[data-step-prop]')) syncPreview();
+  });
+
+  // Capture so the preview follows every committed edit, even when a property
+  // view stops the change event before it bubbles. The core interaction handler
+  // is bound earlier on the same node, so the rule already has the new value.
+  panel?.addEventListener('input', (event) => {
+    const target = event.target;
+    if (target?.closest?.('.lay')) syncPreview();
   });
 
   panel?.addEventListener('change', (event) => {
-    const more = event.target.closest('[data-lay-display-more]');
-    if (more) {
-      if (more.value) api.setStyle('display', more.value);
+    const target = event.target;
+
+    const area = target.closest?.('[data-lay-area]');
+    if (area) {
+      const rows = areaGrid();
+      const r = Number(area.dataset.row);
+      const c = Number(area.dataset.col);
+      if (rows[r] && rows[r][c] !== undefined) rows[r][c] = area.value.trim().replace(/\s+/g, '');
+      writeAreas(rows);
       api.refresh();
       return;
     }
 
-    // Unit selects are committed by the core handler.
-    if (event.target.closest('[data-unit-for]')) syncPreview();
-  });
-
-  panel?.addEventListener('input', (event) => {
-    if (!event.target.closest('.cubolt-layout')) return;
-
-    // Selects change what the rest of the widget shows, so rebuild it.
-    if (event.target.matches('select[data-style-input]')) {
-      api.refresh();
+    const track = target.closest?.('[data-lay-track]');
+    if (track) {
+      commitTrackInput(track);
       return;
     }
 
-    // Text fields keep focus; only the preview needs to follow along.
-    syncPreview();
+    // Unit selects and plain fields are committed by the core handler.
+    if (target.closest?.('.lay')) syncPreview();
+  }, true);
+
+  panel?.addEventListener('keydown', (event) => {
+    const track = event.target.closest?.('[data-lay-track]');
+    if (track && event.key === 'Enter') {
+      event.preventDefault();
+      track.blur();
+    }
   });
 })();
 

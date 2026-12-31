@@ -1,0 +1,78 @@
+/*
+ * Selector card: state / pseudo / breakpoint rows rendered by the selector
+ * feature into [data-selector-state-host], below the stock class chips.
+ *
+ * Scoped under .sel so the kit controls never leak into other inspector
+ * surfaces. The stock state <select> and its "Selected" label are hidden by
+ * app.css because this card replaces them.
+ */
+
+.sel {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.sel .cb-row--stack {
+  gap: 4px;
+}
+
+.sel .cb-label {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.sel .cb-tabs--wrap {
+  flex-wrap: wrap;
+}
+
+.sel .cb-tab--sm {
+  height: 23px;
+  padding: 0 8px;
+  font-size: 10.5px;
+}
+
+.sel .cb-field {
+  height: 27px;
+}
+
+.sel .cb-input--mono {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0;
+}
+
+.sel .cb-input[readonly] {
+  color: var(--text);
+  cursor: default;
+}
+
+.sel .sel-device {
+  gap: 5px;
+  padding: 0 4px;
+  font-size: 10.5px;
+}
+
+.sel .sel-device-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.sel .cb-hint code {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.sel .sel-note {
+  margin-top: 1px;
+}
+
+.sel .sel-note b {
+  color: var(--text);
+  font-weight: 600;
+}

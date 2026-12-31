@@ -936,6 +936,11 @@ export default class StyleManager extends ItemManagerModule<
     const { em } = this;
     if (!state || !el || !em) return ownStyle;
 
+    // Cubolt patch: pseudo-element states (`::before`, `hover::before`, ...)
+    // style a generated box, not the host element. Merging them into the
+    // state preview would paint their declarations on the selected element.
+    if (state.startsWith(':') || state.includes('::')) return {};
+
     const cssC = em.Css;
     if (!cssC) return ownStyle;
 

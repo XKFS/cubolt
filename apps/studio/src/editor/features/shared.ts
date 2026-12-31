@@ -213,7 +213,11 @@
 
   // units: ['px', 'em']. An empty string is a unitless number and shows as a dash.
   const unitField = (prop, units, { placeholder = '0', shown = '', step = 1 } = {}) => {
-    const { number, unit } = splitValue(shown, units[0]);
+    const rawShown = String(shown ?? '').trim();
+    const lowerShown = rawShown.toLowerCase();
+    // "auto" / "none" are whole values, not numbers with a unit.
+    const valueOnly = rawShown !== '' && units.includes(lowerShown) && !/^-?(?:\d+\.?\d*|\.\d+)/.test(lowerShown);
+    const { number, unit } = valueOnly ? { number: rawShown, unit: lowerShown } : splitValue(shown, units[0]);
     const items = units.includes(unit) ? units : [unit, ...units];
     const options = items
       .map(

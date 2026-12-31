@@ -293,6 +293,23 @@ export const PasteIcon = () => (
   </svg>
 );
 
+export const ProjectManagerIcon = () => (
+  <svg {...base}>
+    <path d="M1.5 4.5a1 1 0 0 1 1-1h3l1.2 1.5h6.8a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" />
+    <rect x="4.5" y="7" width="2.4" height="2.2" rx=".4" />
+    <rect x="9.1" y="7" width="2.4" height="2.2" rx=".4" />
+    <rect x="4.5" y="10.2" width="2.4" height="1" rx=".4" />
+    <rect x="9.1" y="10.2" width="2.4" height="1" rx=".4" />
+  </svg>
+);
+
+export const EditorIcon = () => (
+  <svg {...base}>
+    <rect x="2" y="2.5" width="12" height="11" rx="1" />
+    <path d="M2 6h12M6 6v7.5" />
+  </svg>
+);
+
 export const CubeMark = ({ size = 20 }: { size?: number }) => (
   <img
     className="cubolt-mark"

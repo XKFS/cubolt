@@ -11,7 +11,7 @@ const installed = new WeakSet<Editor>();
  * They query `.design-panel` and bind delegated listeners at evaluation time,
  * so they can only be imported after the editor (and its panel) exists. The
  * dynamic imports also preserve the prototype load order: shared helpers first,
- * then the gradient model, then the four panels.
+ * then the gradient model, then the panels.
  */
 export async function installRightPaneFeatures(editor: Editor) {
   if (installed.has(editor)) return;
@@ -26,11 +26,15 @@ export async function installRightPaneFeatures(editor: Editor) {
   // independent, so one failing import should not hide the rest of the editor.
   const loaders = [
     () => import('./shared'),
+    () => import('./selector'),
     () => import('./gradient-model'),
     () => import('./layout'),
     () => import('./typography'),
     () => import('./spacing'),
-    () => import('./gradient'),
+    () => import('./size'),
+    () => import('./decoration'),
+    () => import('./animation'),
+    () => import('./breakpoints'),
   ];
 
   for (const load of loaders) {

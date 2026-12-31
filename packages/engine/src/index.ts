@@ -1,7 +1,7 @@
 // @cubolt/engine
 //
 // Framework-free layer that turns the GrapesJS document model into clean,
-// human-grade HTML/CSS. The rules it implements are described in ARCHITECTURE.md.
+// human-grade HTML/CSS. The rules are covered by the engine test suite.
 //
 // Nothing in this package may depend on React or the browser UI. It may depend
 // on the browser DOM (DOMParser/CSSOM) because the studio and the future native

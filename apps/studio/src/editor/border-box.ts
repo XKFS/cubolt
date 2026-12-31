@@ -60,6 +60,7 @@ type BorderValues = Record<Side, BorderSide>;
 type RadiusValues = Record<Corner, string>;
 
 interface StyleSectorConfig {
+  id?: string;
   name?: string;
   properties?: unknown[];
 }
@@ -595,14 +596,14 @@ function createBoxWidget(editor: Editor) {
 
   const createRow = (label: string, field: HTMLElement) => {
     const row = document.createElement('div');
-    row.className = 'cb-row';
+    row.className = 'feat-row';
 
     const labelEl = document.createElement('span');
-    labelEl.className = 'cb-row__label';
+    labelEl.className = 'feat-row__label';
     labelEl.textContent = label;
 
     const fieldEl = document.createElement('div');
-    fieldEl.className = 'cb-row__field';
+    fieldEl.className = 'feat-row__field';
     fieldEl.appendChild(field);
 
     row.append(labelEl, fieldEl);
@@ -1221,13 +1222,17 @@ export function borderBoxControls(editor: Editor) {
   });
 
   // Replace the built-in border and border-radius composites with one box.
+  // Custom inspector configs keep Border in its own sector; stock configs use
+  // Decorations.
   const sectors = editor.StyleManager.getConfig('sectors') as StyleSectorConfig[] | undefined;
-  const decorations = sectors?.find((sector) => sector.name === 'Decorations');
+  const borderSector =
+    sectors?.find((sector) => sector.id === 'border' || sector.name === 'Border') ??
+    sectors?.find((sector) => sector.name === 'Decorations');
 
-  if (decorations?.properties) {
+  if (borderSector?.properties) {
     const properties: unknown[] = [];
 
-    decorations.properties.forEach((property) => {
+    borderSector.properties.forEach((property) => {
       if (property === 'border') {
         properties.push({
           type: BOX_TYPE,
@@ -1241,6 +1246,6 @@ export function borderBoxControls(editor: Editor) {
       }
     });
 
-    decorations.properties = properties;
+    borderSector.properties = properties;
   }
 }
