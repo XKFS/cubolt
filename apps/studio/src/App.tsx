@@ -5,11 +5,15 @@ import { useEditor } from './editor/useEditor';
 import { InspectorSearch } from './editor/InspectorSearch';
 import { isHtmlPage } from './editor/site-import';
 import { FileExplorer } from './files/FileExplorer';
+import { FrameworkFileExplorer } from './files/FrameworkFileExplorer';
 import { FileView } from './files/FileView';
+import { preferredFrameworkFile } from './editor/framework-project';
 import { PROJECT_TAB_ID, useFileWorkspace } from './files/useFileWorkspace';
 import { PagesPanel } from './pages/PagesPanel';
 import { readComponentLink, readPageEntries } from './pages/page-model';
+import { AboutDialog } from './about/AboutDialog';
 import { AppMenu } from './chrome/AppMenu';
+import { AboutMenu } from './chrome/AboutMenu';
 import { FileMenu } from './chrome/FileMenu';
 import { Sidebar } from './chrome/Sidebar';
 import type { SidebarHandle, SidebarSectionId } from './chrome/Sidebar';
@@ -26,6 +30,7 @@ import {
 import { openInFileManagerLabel } from './chrome/platform';
 import { HomeScreen } from './home/HomeScreen';
 import { useRecentItems } from './home/useRecentItems';
+import { ExportDialog } from './desktop/ExportDialog';
 import { PublishDialog } from './desktop/PublishDialog';
 import { GitPanel } from './git/GitPanel';
 
@@ -82,11 +87,14 @@ export function App() {
   const [sideWidth, setSideWidth] = useState(SIDE_MIN_WIDTH);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('style');
   const [stackHeight, setStackHeight] = useState(360);
-  const [openMenu, setOpenMenu] = useState<'app' | 'file' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'app' | 'file' | 'about' | null>(null);
   const [managerOpen, setManagerOpen] = useState(true);
   const [managerActive, setManagerActive] = useState(false);
   const [hasSession, setHasSession] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [frameworkFile, setFrameworkFile] = useState<string | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const designPanelRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<SidebarHandle>(null);
@@ -130,16 +138,39 @@ export function App() {
   );
 
   const handleLoaded = useCallback(() => {
+    setFrameworkFile(null);
     files.activateProject();
     setHasSession(true);
     showEditor();
   }, [files, showEditor]);
+  const openExport = useCallback(() => setExportOpen(true), []);
+  const openAbout = useCallback(() => setAboutOpen(true), []);
+  const handleAboutRequested = useCallback(() => openAbout(), [openAbout]);
 
-  const desktop = useDesktopProject(editor, notify, dirtyFileNames, { onLoaded: handleLoaded });
+  const desktop = useDesktopProject(editor, notify, dirtyFileNames, {
+    onLoaded: handleLoaded,
+    onExportRequested: openExport,
+    onAboutRequested: handleAboutRequested,
+  });
 
   const projectActive = !managerActive && files.activeTabId === PROJECT_TAB_ID;
   const activeFile = managerActive ? null : files.activeTab;
   const noTabs = files.tabs.length === 0 && !files.projectOpen;
+  const frameworkProject = desktop.frameworkProject;
+  const activeFrameworkFile = frameworkProject
+    ? frameworkFile && frameworkProject.files.some((file) => file.path === frameworkFile)
+      ? frameworkFile
+      : preferredFrameworkFile(frameworkProject)
+    : null;
+  const openFrameworkFile = useCallback(
+    (filePath: string) => {
+      setFrameworkFile(filePath);
+      files.activateProject();
+      showEditor();
+      setView('code');
+    },
+    [files, showEditor],
+  );
 
   const openInDesigner = useCallback(
     async (filePath: string, html?: string) => {
@@ -297,7 +328,7 @@ export function App() {
 
       if (key === 'e' && !event.shiftKey) {
         event.preventDefault();
-        void desktop.exportProject();
+        openExport();
         return;
       }
 
@@ -315,6 +346,7 @@ export function App() {
     desktop,
     files,
     managerActive,
+    openExport,
     openFolderFromHome,
     openManager,
     openProject,
@@ -432,12 +464,12 @@ export function App() {
           onCloseFolder={() => void files.closeFolder()}
           onSave={() => void desktop.save(false)}
           onSaveAs={() => void desktop.save(true)}
-          onExport={() => void desktop.exportProject()}
+          onExport={openExport}
           onPublish={() => setPublishOpen(true)}
           onRevealProject={() => {
             if (desktop.filePath) void window.cuboltDesktop?.revealPath(desktop.filePath);
           }}
-          onAbout={desktop.showAbout}
+          onAbout={openAbout}
           onQuit={desktop.quit}
         />
 
@@ -454,8 +486,15 @@ export function App() {
           onCloseFolder={() => void files.closeFolder()}
           onSave={() => void desktop.save(false)}
           onSaveAs={() => void desktop.save(true)}
-          onExport={() => void desktop.exportProject()}
+          onExport={openExport}
           onPublish={() => setPublishOpen(true)}
+        />
+
+        <AboutMenu
+          open={openMenu === 'about'}
+          onToggle={() => setOpenMenu((menu) => (menu === 'about' ? null : 'about'))}
+          onClose={() => setOpenMenu(null)}
+          onAbout={openAbout}
         />
 
         <div className="topbar-actions">
@@ -551,7 +590,7 @@ export function App() {
               >
                 <PlayIcon />
               </button>
-              <button className="ghost" onClick={() => void desktop.exportProject()} disabled={!editor}>
+              <button className="ghost" onClick={openExport} disabled={!editor}>
                 Export
               </button>
               <button
@@ -622,7 +661,13 @@ export function App() {
             {
               id: 'files',
               title: 'Files',
-              content: (
+              content: frameworkProject ? (
+                <FrameworkFileExplorer
+                  framework={frameworkProject}
+                  activePath={activeFrameworkFile}
+                  onOpenFile={openFrameworkFile}
+                />
+              ) : (
                 <FileExplorer
                   workspace={explorerWorkspace}
                   platform={desktop.platform}
@@ -774,6 +819,9 @@ export function App() {
                   visible={view !== 'design'}
                   focusOnShow={view === 'code'}
                   layoutKey={`${view}-${dualLayout}`}
+                  framework={frameworkProject}
+                  frameworkFile={activeFrameworkFile}
+                  onFrameworkEdit={desktop.editFrameworkFile}
                 />
               )}
             </div>
@@ -784,7 +832,6 @@ export function App() {
               <section className={`file-pane ${managerActive ? '' : 'is-hidden'}`}>
                 <HomeScreen
                   isDesktop={desktop.isDesktop}
-                  appVersion={desktop.appVersion}
                   folderName={files.rootName}
                   hasProject={hasSession}
                   projectName={desktop.displayName}
@@ -802,7 +849,9 @@ export function App() {
                   onCaptureSite={(url, onProgress, options) =>
                     desktop.captureSite(url, onProgress, options)
                   }
-                  onCreateTemplate={(template) => desktop.createFromTemplate(template)}
+                  onCreateTemplate={(template, format) =>
+                    desktop.createFromTemplate(template, format)
+                  }
                 />
               </section>
             )}
@@ -831,6 +880,18 @@ export function App() {
         </div>
       </div>
 
+      <ExportDialog
+        open={exportOpen}
+        pages={readPageEntries(editor).map((page) => ({
+          path: page.path,
+          title: page.title || page.name,
+        }))}
+        suggestedName={desktop.displayName}
+        defaultFormat={desktop.defaultExportFormat}
+        onClose={() => setExportOpen(false)}
+        exportSite={desktop.exportProject}
+      />
+
       <PublishDialog
         open={publishOpen}
         pageCount={readPageEntries(editor).length}
@@ -838,6 +899,15 @@ export function App() {
         getConfig={desktop.getPublishConfig}
         saveConfig={desktop.savePublishConfig}
         publish={desktop.publishProject}
+      />
+
+      <AboutDialog
+        open={aboutOpen}
+        onClose={() => setAboutOpen(false)}
+        appVersion={desktop.appVersion}
+        isDesktop={desktop.isDesktop}
+        platform={desktop.platform}
+        runtimeVersions={desktop.runtimeVersions}
       />
 
       <nav className="workspace-nav" aria-label="Workspace">
@@ -873,7 +943,6 @@ export function App() {
             <span className="status-item">
               <span className="dot ok" /> project manager
             </span>
-            <span className="status-item">Cubolt {desktop.appVersion}</span>
           </>
         ) : (
           <>
@@ -896,7 +965,7 @@ export function App() {
         )}
         <span className="status-item muted statusbar-hint">
           {managerActive
-            ? `Project manager · ${recent.items.length} recent item${recent.items.length === 1 ? '' : 's'}`
+            ? `${recent.items.length} recent item${recent.items.length === 1 ? '' : 's'}`
             : projectActive
               ? view === 'design'
                 ? 'Drag on the canvas; open Code to edit the same document as text.'

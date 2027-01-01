@@ -163,6 +163,12 @@ const api = {
     ipcRenderer.send('app:quit');
   },
 
+  onShowAbout: (callback: () => void): (() => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('app:show-about', listener);
+    return () => ipcRenderer.removeListener('app:show-about', listener);
+  },
+
   /* Events ---------------------------------------------------------- */
 
   updateDocument: (documentState: DocumentState): void => {

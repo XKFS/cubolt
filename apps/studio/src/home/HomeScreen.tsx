@@ -1,27 +1,37 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CubeMark, FileIcon, FolderIcon } from '../chrome/icons';
 import type { CaptureResult } from '../desktop/useDesktopProject';
+import type { ExportFormatId } from '../editor/export-formats';
+import type { PaneId, ProjectStarter, StarterId } from './project-starters';
+import { PROJECT_STARTERS, starterById } from './project-starters';
 import type { SiteTemplate } from './templates';
-import { SITE_TEMPLATES } from './templates';
+import { EXAMPLE_SITE } from './templates';
 import type { RecentItemsState } from './useRecentItems';
 import {
-  ArrowRightIcon,
+  AngularIcon,
   ClockIcon,
   CloseSmallIcon,
-  CodeIcon,
+  CubeSmallIcon,
   ExternalIcon,
+  FilePlusIcon,
   FolderOpenIcon,
   GlobeIcon,
   GridIcon,
   ListIcon,
+  NextIcon,
   PinIcon,
+  PlayIcon,
+  ReactIcon,
   RefreshIcon,
   SearchIcon,
+  SvelteIcon,
+  VanillaIcon,
+  VueIcon,
+  WebsiteIcon,
 } from './home-icons';
 
 export interface HomeScreenProps {
   isDesktop: boolean;
-  appVersion: string;
   folderName: string | null;
   hasProject: boolean;
   projectName: string;
@@ -38,7 +48,7 @@ export interface HomeScreenProps {
     onProgress: (message: string) => void,
     options?: { rendered?: boolean },
   ) => Promise<CaptureResult>;
-  onCreateTemplate: (template: SiteTemplate) => Promise<boolean>;
+  onCreateTemplate: (template: SiteTemplate, format?: ExportFormatId) => Promise<boolean>;
 }
 
 type Filter = 'all' | CuboltRecentItemKind;
@@ -78,15 +88,24 @@ function thumbTone(index: number): number {
   return (index % 4) + 1;
 }
 
+function examplePreviewDocument(template: SiteTemplate): string {
+  const style = `<style>${template.css}</style>`;
+  if (/<\/head>/i.test(template.html)) {
+    return template.html.replace(/<\/head>/i, `${style}</head>`);
+  }
+  return `<!DOCTYPE html><html><head>${style}</head><body>${template.html}</body></html>`;
+}
+
 export function HomeScreen(props: HomeScreenProps) {
   const { recent } = props;
 
+  const [pane, setPane] = useState<PaneId>('website');
   const [url, setUrl] = useState(readLastClone);
   const [cloning, setCloning] = useState(false);
   const [progress, setProgress] = useState('');
   const [cloneError, setCloneError] = useState<string | null>(null);
   const [cloneNotice, setCloneNotice] = useState<string | null>(null);
-  const [busyTemplate, setBusyTemplate] = useState<string | null>(null);
+  const [busyStarter, setBusyStarter] = useState<StarterId | null>(null);
   const [rendered, setRendered] = useState(true);
 
   const [query, setQuery] = useState('');
@@ -103,6 +122,14 @@ export function HomeScreen(props: HomeScreenProps) {
   const urlInput = useRef<HTMLInputElement>(null);
   const cloneCard = useRef<HTMLFormElement>(null);
   const cloningRef = useRef(false);
+  const mainScroll = useRef<HTMLDivElement>(null);
+
+  const previewDoc = useMemo(() => examplePreviewDocument(EXAMPLE_SITE), []);
+  const starter = starterById(pane);
+
+  useEffect(() => {
+    mainScroll.current?.scrollTo({ top: 0 });
+  }, [pane]);
 
   useEffect(() => {
     try {
@@ -149,13 +176,13 @@ export function HomeScreen(props: HomeScreenProps) {
     }
   };
 
-  const createTemplate = async (template: SiteTemplate) => {
-    if (busyTemplate) return;
-    setBusyTemplate(template.id);
+  const createStarter = async (entry: ProjectStarter) => {
+    if (busyStarter) return;
+    setBusyStarter(entry.id);
     try {
-      await props.onCreateTemplate(template);
+      await props.onCreateTemplate(EXAMPLE_SITE, entry.format);
     } finally {
-      setBusyTemplate(null);
+      setBusyStarter(null);
     }
   };
 
@@ -195,296 +222,237 @@ export function HomeScreen(props: HomeScreenProps) {
     props.onOpenRecent(item);
   };
 
+  const navClass = (id: PaneId) => `home-nav-item ${pane === id ? 'is-active' : ''}`;
+
   return (
     <div className="home-screen">
-      <div className="home-scroll">
-        <div className="home-inner">
-          <header className="home-head home-hero">
-            <h1>What are we building?</h1>
-            <p>Paste a public URL to capture, start from a template, or reopen recent work.</p>
-          </header>
+      <div className="home-pm">
+        <header className="home-pm-head">
+          <h1>Projects</h1>
+        </header>
 
-          {!props.isDesktop && (
-            <div className="cb-note home-browser-note">
-              <GlobeIcon />
-              <span>
-                The browser preview can edit documents. Recent work, folders and website cloning
-                need the desktop app.
-              </span>
-            </div>
-          )}
-
-          <section className="cb-panel" aria-label="Start from a website">
-            <div className="cb-panel__head home-capture-head">
-              <span className="cb-panel__title">Start from a website</span>
-              <span className="cb-hint cb-push">Capture a rendered page and edit it visually</span>
-            </div>
-            <div className="cb-panel__pad">
-              <form
-                ref={cloneCard}
-                className={`home-capture-bar ${cloning ? 'is-busy' : ''}`}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void startClone(url);
-                }}
-              >
-                <div className="clone-field cb-field cb-field--lg cb-grow">
-                  <span className="cb-affix" aria-hidden>
-                    <GlobeIcon size={15} />
+        <aside className="home-pm-nav" aria-label="Project manager options">
+          <div className="home-pm-nav-scroll">
+            <section className="home-nav-group">
+              <h2 className="home-nav-title">New project</h2>
+              {PROJECT_STARTERS.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  className={navClass(entry.id)}
+                  aria-current={pane === entry.id ? 'true' : undefined}
+                  onClick={() => setPane(entry.id)}
+                >
+                  <span className="home-nav-icon" aria-hidden>
+                    <StarterIcon id={entry.id} />
                   </span>
-                  <label className="sr-only" htmlFor="home-clone-url">
-                    Website URL
-                  </label>
-                  <input
-                    id="home-clone-url"
-                    ref={urlInput}
-                    value={url}
-                    onChange={(event) => {
-                      setUrl(event.target.value);
-                      if (cloneError) setCloneError(null);
-                      if (cloneNotice) setCloneNotice(null);
-                    }}
-                    placeholder="Paste a public URL - captured as it renders"
-                    spellCheck={false}
-                    autoComplete="off"
-                    disabled={cloning || !props.isDesktop}
-                  />
-                  {url && !cloning && (
+                  <span className="home-nav-copy">
+                    <strong>{entry.label}</strong>
+                    <small>{entry.sub}</small>
+                  </span>
+                </button>
+              ))}
+            </section>
+
+            <section className="home-nav-group">
+              <h2 className="home-nav-title">Open</h2>
+              {props.hasProject && (
+                <button
+                  type="button"
+                  className={navClass('resume')}
+                  aria-current={pane === 'resume' ? 'true' : undefined}
+                  onClick={() => setPane('resume')}
+                >
+                  <span className="home-nav-icon" aria-hidden>
+                    <PlayIcon />
+                  </span>
+                  <span className="home-nav-copy">
+                    <strong>Resume project</strong>
+                    <small>{props.projectName}</small>
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                className={navClass('recent')}
+                aria-current={pane === 'recent' ? 'true' : undefined}
+                onClick={() => setPane('recent')}
+              >
+                <span className="home-nav-icon" aria-hidden>
+                  <ClockIcon />
+                </span>
+                <span className="home-nav-copy">
+                  <strong>Recent work</strong>
+                </span>
+                <span className="cb-badge">{recent.items.length}</span>
+              </button>
+
+              <button
+                type="button"
+                className={navClass('folder')}
+                aria-current={pane === 'folder' ? 'true' : undefined}
+                onClick={() => setPane('folder')}
+              >
+                <span className="home-nav-icon" aria-hidden>
+                  <FolderOpenIcon />
+                </span>
+                <span className="home-nav-copy">
+                  <strong>Open folder</strong>
+                  <small>Browse a folder on disk</small>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={navClass('import')}
+                aria-current={pane === 'import' ? 'true' : undefined}
+                onClick={() => setPane('import')}
+              >
+                <span className="home-nav-icon" aria-hidden>
+                  <FilePlusIcon />
+                </span>
+                <span className="home-nav-copy">
+                  <strong>Import HTML page</strong>
+                  <small>One HTML file</small>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={navClass('project')}
+                aria-current={pane === 'project' ? 'true' : undefined}
+                onClick={() => setPane('project')}
+              >
+                <span className="home-nav-icon" aria-hidden>
+                  <CubeSmallIcon size={16} />
+                </span>
+                <span className="home-nav-copy">
+                  <strong>Open Cubolt project</strong>
+                  <small>Saved project file</small>
+                </span>
+              </button>
+            </section>
+
+            <section className="home-nav-group">
+              <h2 className="home-nav-title">Capture</h2>
+              <button
+                type="button"
+                className={navClass('capture')}
+                aria-current={pane === 'capture' ? 'true' : undefined}
+                onClick={() => setPane('capture')}
+              >
+                <span className="home-nav-icon" aria-hidden>
+                  <GlobeIcon size={16} />
+                </span>
+                <span className="home-nav-copy">
+                  <strong>Capture website</strong>
+                  <small>From a public URL</small>
+                </span>
+              </button>
+            </section>
+          </div>
+        </aside>
+
+        <main className="home-pm-main" aria-label="Project manager content">
+          <div className="home-pm-main-scroll" ref={mainScroll}>
+            {!props.isDesktop && (
+              <div className="cb-note home-browser-note">
+                <GlobeIcon />
+                <span>
+                  The browser preview can edit documents. Recent work, folders and website capture
+                  need the desktop app.
+                </span>
+              </div>
+            )}
+
+            {starter && (
+              <StarterPane
+                starter={starter}
+                previewDoc={previewDoc}
+                busy={busyStarter === starter.id}
+                onCreate={() => void createStarter(starter)}
+              />
+            )}
+
+            {pane === 'recent' && (
+              <section className="home-pane home-pane--recent" aria-labelledby="home-recent-title">
+                <header className="home-recent-head">
+                  <div className="home-recent-title">
+                    <h2 id="home-recent-title">Recent work</h2>
+                    <span className="cb-badge">{recent.items.length}</span>
+                  </div>
+
+                  <div className="home-recent-tools">
+                    <div className="cb-field cb-field--sm home-search">
+                      <span className="cb-affix" aria-hidden>
+                        <SearchIcon />
+                      </span>
+                      <label className="sr-only" htmlFor="home-recent-filter">
+                        Filter recent work
+                      </label>
+                      <input
+                        id="home-recent-filter"
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        placeholder="Filter"
+                        aria-label="Filter recent work"
+                      />
+                    </div>
+
+                    <select
+                      className="cb-select home-sort"
+                      value={sort}
+                      onChange={(event) => setSort(event.target.value as Sort)}
+                      aria-label="Sort recent work"
+                    >
+                      <option value="recent">Last modified</option>
+                      <option value="name">Name</option>
+                      <option value="type">Type</option>
+                    </select>
+
+                    <div className="home-layout" role="group" aria-label="Layout">
+                      <button
+                        type="button"
+                        className={`cb-iconbtn cb-iconbtn--sm ${layout === 'grid' ? 'is-on' : ''}`}
+                        onClick={() => setLayout('grid')}
+                        title="Grid"
+                        aria-label="Grid layout"
+                        aria-pressed={layout === 'grid'}
+                      >
+                        <GridIcon />
+                      </button>
+                      <button
+                        type="button"
+                        className={`cb-iconbtn cb-iconbtn--sm ${layout === 'list' ? 'is-on' : ''}`}
+                        onClick={() => setLayout('list')}
+                        title="List"
+                        aria-label="List layout"
+                        aria-pressed={layout === 'list'}
+                      >
+                        <ListIcon />
+                      </button>
+                    </div>
+
                     <button
                       type="button"
                       className="cb-iconbtn cb-iconbtn--sm"
-                      aria-label="Clear URL"
-                      onClick={() => {
-                        setUrl('');
-                        urlInput.current?.focus();
-                      }}
+                      onClick={() => void recent.refresh()}
+                      title="Refresh recents"
+                      aria-label="Refresh recents"
+                      disabled={recent.loading}
                     >
-                      <CloseSmallIcon />
+                      <RefreshIcon />
                     </button>
-                  )}
-                </div>
-                <button
-                  className="home-btn home-btn--primary clone-submit home-capture-submit cb-btn cb-btn--primary cb-btn--lg"
-                  type="submit"
-                  disabled={!url.trim() || cloning || !props.isDesktop}
-                >
-                  {cloning ? (
-                    <>
-                      <span className="home-spinner" />
-                      Capturing
-                    </>
-                  ) : (
-                    'Capture'
-                  )}
-                </button>
-              </form>
+                  </div>
+                </header>
 
-              <div className="cb-inline">
-                <label className="clone-mode cb-check">
-                  <input
-                    type="checkbox"
-                    checked={rendered}
-                    disabled={cloning || !props.isDesktop}
-                    onChange={(event) => setRendered(event.target.checked)}
-                  />
-                  <span>
-                    Render the page first <em className="cb-hint">(recommended)</em>
-                  </span>
-                </label>
-                <span className="cb-push cb-hint">
-                  {props.isDesktop ? 'Rendered capture runs locally' : 'Desktop app only'}
-                </span>
-              </div>
-
-              <p
-                className={`clone-note cb-hint home-clone-note ${cloneError ? 'is-error' : ''}`}
-                role="status"
-                aria-live="polite"
-              >
-                {cloneError ? (
-                  <>
-                    <strong>Capture failed.</strong> {cloneError}
-                  </>
-                ) : cloning ? (
-                  progress || 'Working...'
-                ) : cloneNotice ? (
-                  cloneNotice
-                ) : !props.isDesktop ? (
-                  'Rendered capture runs in the desktop app so frameworks can hydrate without browser CORS limits.'
-                ) : rendered ? (
-                  'The rendered page opens as an unsaved project. Scripts, trackers, frames and host toolbars are removed.'
-                ) : (
-                  'Static HTML is fetched without rendering. React, Vue and Angular content may be missing.'
-                )}
-              </p>
-            </div>
-          </section>
-
-          <div className="home-grid">
-            <aside className="home-side">
-              <section className="cb-panel">
-                <div className="cb-panel__head">
-                  <span className="cb-panel__title">Start</span>
-                </div>
-
-                <div className="cb-panel__body">
-                  {props.hasProject && (
-                    <button className="home-row is-resume" onClick={props.onResumeProject}>
-                      <span className="home-row-icon" aria-hidden>
-                        <CubeMark size={16} />
-                      </span>
-                      <span className="home-row-copy">
-                        <strong>Resume &ldquo;{props.projectName}&rdquo;</strong>
-                        <small>
-                          {props.projectDirty ? 'Unsaved changes are waiting' : 'Continue where you left off'}
-                        </small>
-                      </span>
-                      <ArrowRightIcon />
-                    </button>
-                  )}
-
-                  <button className="home-row" onClick={props.onImportHtml} disabled={!props.isDesktop}>
-                    <span className="home-row-icon" aria-hidden>
-                      <CodeIcon />
-                    </span>
-                    <span className="home-row-copy">
-                      <strong>Import HTML page</strong>
-                      <small>Bring a page and its local CSS</small>
-                    </span>
-                    <ArrowRightIcon />
-                  </button>
-
-                  <button className="home-row" onClick={props.onOpenFolder} disabled={!props.isDesktop}>
-                    <span className="home-row-icon" aria-hidden>
-                      <FolderOpenIcon />
-                    </span>
-                    <span className="home-row-copy">
-                      <strong>Open folder</strong>
-                      <small>{props.folderName ? `Current: ${props.folderName}` : 'Browse and edit files'}</small>
-                    </span>
-                    <kbd className="cb-kbd">Ctrl+Shift+O</kbd>
-                  </button>
-
-                  <button className="home-row" onClick={props.onOpenProject} disabled={!props.isDesktop}>
-                    <span className="home-row-icon" aria-hidden>
-                      <CubeMark size={16} />
-                    </span>
-                    <span className="home-row-copy">
-                      <strong>Open .cubolt project</strong>
-                      <small>Pick up a saved document</small>
-                    </span>
-                    <kbd className="cb-kbd">Ctrl+O</kbd>
-                  </button>
-                </div>
-              </section>
-
-              <section className="cb-panel">
-                <div className="cb-panel__head">
-                  <span className="cb-panel__title">Templates</span>
-                  <span className="cb-badge">{SITE_TEMPLATES.length}</span>
-                </div>
-
-                <div className="cb-panel__body">
-                  {SITE_TEMPLATES.map((template, index) => (
-                    <button
-                      key={template.id}
-                      className="template-row home-tpl"
-                      onClick={() => void createTemplate(template)}
-                      disabled={Boolean(busyTemplate)}
-                    >
-                      <span
-                        className={`home-tpl-thumb home-thumb--${thumbTone(index)}`}
-                        aria-hidden
-                      />
-                      <span className="template-row-copy home-tpl-copy">
-                        <strong>{template.name}</strong>
-                        <small>{template.tag}</small>
-                      </span>
-                      <span className="template-row-go home-tpl-go">
-                        {busyTemplate === template.id ? (
-                          <span className="home-spinner is-neutral" />
-                        ) : (
-                          <ArrowRightIcon />
-                        )}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            </aside>
-
-            <section className="cb-panel home-recent" aria-labelledby="home-recent-title">
-              <header className="cb-panel__head home-recent-head">
-                <span className="cb-panel__title" id="home-recent-title">
-                  Recent work
-                </span>
-                <span className="cb-badge">{recent.items.length}</span>
-
-                <div className="cb-field cb-field--sm home-search">
-                  <span className="cb-affix" aria-hidden>
-                    <SearchIcon />
-                  </span>
-                  <label className="sr-only" htmlFor="home-recent-filter">
-                    Filter recent work
-                  </label>
-                  <input
-                    id="home-recent-filter"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Filter"
-                    aria-label="Filter recent work"
-                  />
-                </div>
-
-                <select
-                  className="cb-select home-sort"
-                  value={sort}
-                  onChange={(event) => setSort(event.target.value as Sort)}
-                  aria-label="Sort recent work"
-                >
-                  <option value="recent">Last modified</option>
-                  <option value="name">Name</option>
-                  <option value="type">Type</option>
-                </select>
-
-                <div className="home-layout" role="group" aria-label="Layout">
-                  <button
-                    className={`cb-iconbtn cb-iconbtn--sm ${layout === 'grid' ? 'is-on' : ''}`}
-                    onClick={() => setLayout('grid')}
-                    title="Grid"
-                    aria-label="Grid layout"
-                    aria-pressed={layout === 'grid'}
-                  >
-                    <GridIcon />
-                  </button>
-                  <button
-                    className={`cb-iconbtn cb-iconbtn--sm ${layout === 'list' ? 'is-on' : ''}`}
-                    onClick={() => setLayout('list')}
-                    title="List"
-                    aria-label="List layout"
-                    aria-pressed={layout === 'list'}
-                  >
-                    <ListIcon />
-                  </button>
-                </div>
-
-                <button
-                  className="cb-iconbtn cb-iconbtn--sm cb-push"
-                  onClick={() => void recent.refresh()}
-                  title="Refresh recents"
-                  aria-label="Refresh recents"
-                  disabled={recent.loading}
-                >
-                  <RefreshIcon />
-                </button>
-              </header>
-
-              <div className="cb-panel__body">
                 <div className="cb-inline home-filters">
                   <div className="cb-inline" role="group" aria-label="Filter recent work by type">
                     {FILTERS.map((entry) => (
                       <button
                         key={entry.id}
+                        type="button"
                         className="cb-chip"
                         aria-pressed={filter === entry.id}
                         onClick={() => setFilter(entry.id)}
@@ -495,7 +463,11 @@ export function HomeScreen(props: HomeScreenProps) {
                   </div>
 
                   {recent.items.length > 0 && (
-                    <button className="cb-btn cb-btn--ghost cb-btn--sm cb-push" onClick={() => void recent.clear()}>
+                    <button
+                      type="button"
+                      className="cb-btn cb-btn--ghost cb-btn--sm cb-push"
+                      onClick={() => void recent.clear()}
+                    >
                       Clear history
                     </button>
                   )}
@@ -510,14 +482,14 @@ export function HomeScreen(props: HomeScreenProps) {
                       return (
                         <article
                           key={`${item.kind}:${item.id}`}
-                          className={`recent-card home-recent-card kind-${item.kind} ${pinned ? 'is-pinned' : ''} ${
+                          className={`home-recent-card kind-${item.kind} ${pinned ? 'is-pinned' : ''} ${
                             item.exists ? '' : 'is-missing'
                           }`}
                           title={`${item.id} - ${KIND_LABEL[item.kind]} - ${relativeTime(item.mtimeMs)}`}
                         >
                           <button
                             type="button"
-                            className="recent-open home-recent-hit"
+                            className="home-recent-hit"
                             onClick={() => openRecent(item)}
                             aria-label={`Open ${item.label}`}
                           />
@@ -606,11 +578,16 @@ export function HomeScreen(props: HomeScreenProps) {
                         <b>Nothing here yet</b>
                         <p>Open a project, import a page or open a folder. The last 50 items show up here.</p>
                         <div className="cb-inline cb-center home-empty-actions">
-                          <button className="home-btn home-btn--primary cb-btn cb-btn--primary" onClick={props.onNewProject}>
+                          <button
+                            type="button"
+                            className="cb-btn cb-btn--primary"
+                            onClick={props.onNewProject}
+                          >
                             Create a project
                           </button>
                           <button
-                            className="home-btn cb-btn"
+                            type="button"
+                            className="cb-btn"
                             onClick={props.onOpenFolder}
                             disabled={!props.isDesktop}
                           >
@@ -626,7 +603,8 @@ export function HomeScreen(props: HomeScreenProps) {
                         <b>No matches</b>
                         <p>Try another filter or clear the search.</p>
                         <button
-                          className="home-btn cb-btn"
+                          type="button"
+                          className="cb-btn"
                           onClick={() => {
                             setQuery('');
                             setFilter('all');
@@ -638,36 +616,304 @@ export function HomeScreen(props: HomeScreenProps) {
                     )}
                   </div>
                 )}
-              </div>
-            </section>
-          </div>
+              </section>
+            )}
 
-          <footer className="home-foot">
-            <span className="home-foot-version">
-              Cubolt {props.appVersion} - {props.isDesktop ? 'Desktop' : 'Web preview'}
-            </span>
-            <span>
-              <kbd className="cb-kbd">Ctrl</kbd>
-              <kbd className="cb-kbd">N</kbd> New
-            </span>
-            <span>
-              <kbd className="cb-kbd">Ctrl</kbd>
-              <kbd className="cb-kbd">O</kbd> Open
-            </span>
-            <span>
-              <kbd className="cb-kbd">Ctrl</kbd>
-              <kbd className="cb-kbd">Shift</kbd>
-              <kbd className="cb-kbd">O</kbd> Open folder
-            </span>
-            <span className="cb-push">
-              <kbd className="cb-kbd">Ctrl</kbd>
-              <kbd className="cb-kbd">Shift</kbd>
-              <kbd className="cb-kbd">H</kbd> Project manager
-            </span>
-          </footer>
-        </div>
+            {pane === 'capture' && (
+              <section className="home-pane home-pane--capture" aria-label="Capture website">
+                <header className="home-pane-head">
+                  <span className="cb-badge home-kind">Capture</span>
+                  <h2>Capture website</h2>
+                  <p>Load a public URL as an editable page.</p>
+                </header>
+
+                <div className="home-capture">
+                  <form
+                    ref={cloneCard}
+                    className={`home-capture-bar ${cloning ? 'is-busy' : ''}`}
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void startClone(url);
+                    }}
+                  >
+                    <div className="cb-field cb-field--lg cb-grow">
+                      <span className="cb-affix" aria-hidden>
+                        <GlobeIcon size={15} />
+                      </span>
+                      <label className="sr-only" htmlFor="home-clone-url">
+                        Website URL
+                      </label>
+                      <input
+                        id="home-clone-url"
+                        ref={urlInput}
+                        value={url}
+                        onChange={(event) => {
+                          setUrl(event.target.value);
+                          if (cloneError) setCloneError(null);
+                          if (cloneNotice) setCloneNotice(null);
+                        }}
+                        placeholder="Paste a public URL"
+                        spellCheck={false}
+                        autoComplete="off"
+                        disabled={cloning || !props.isDesktop}
+                      />
+                      {url && !cloning && (
+                        <button
+                          type="button"
+                          className="cb-iconbtn cb-iconbtn--sm"
+                          aria-label="Clear URL"
+                          onClick={() => {
+                            setUrl('');
+                            urlInput.current?.focus();
+                          }}
+                        >
+                          <CloseSmallIcon />
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      className="cb-btn cb-btn--primary cb-btn--lg home-capture-submit"
+                      type="submit"
+                      disabled={!url.trim() || cloning || !props.isDesktop}
+                    >
+                      {cloning ? (
+                        <>
+                          <span className="home-spinner" />
+                          Capturing
+                        </>
+                      ) : (
+                        'Capture'
+                      )}
+                    </button>
+                  </form>
+
+                  <div className="cb-inline home-capture-options">
+                    <label className="cb-check">
+                      <input
+                        type="checkbox"
+                        checked={rendered}
+                        disabled={cloning || !props.isDesktop}
+                        onChange={(event) => setRendered(event.target.checked)}
+                      />
+                      <span>
+                        Render the page first <em className="cb-hint">(recommended)</em>
+                      </span>
+                    </label>
+                    <span className="cb-push cb-hint">
+                      {props.isDesktop ? 'Rendered capture runs locally' : 'Desktop app only'}
+                    </span>
+                  </div>
+
+                  <p
+                    className={`home-clone-note cb-hint ${cloneError ? 'is-error' : ''}`}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {cloneError ? (
+                      <>
+                        <strong>Capture failed.</strong> {cloneError}
+                      </>
+                    ) : cloning ? (
+                      progress || 'Working...'
+                    ) : cloneNotice ? (
+                      cloneNotice
+                    ) : !props.isDesktop ? (
+                      'Rendered capture runs in the desktop app so frameworks can hydrate without browser CORS limits.'
+                    ) : rendered ? (
+                      'The rendered page opens as an unsaved project. Scripts, trackers, frames and host toolbars are removed.'
+                    ) : (
+                      'Static HTML is fetched without rendering. React, Vue and Angular content may be missing.'
+                    )}
+                  </p>
+                </div>
+              </section>
+            )}
+
+            {pane === 'resume' && (
+              <ActionPane
+                kind="Project"
+                title="Resume project"
+                description={`Continue editing ${props.projectName}.`}
+                hint={props.projectDirty ? 'Unsaved changes are waiting.' : undefined}
+                actionLabel="Resume project"
+                onAction={props.onResumeProject}
+              />
+            )}
+
+            {pane === 'folder' && (
+              <ActionPane
+                kind="Workspace"
+                title="Open folder"
+                description="Edit the HTML, CSS and JavaScript files in a folder on your computer."
+                hint={props.folderName ? `Current folder: ${props.folderName}` : undefined}
+                actionLabel="Choose folder"
+                shortcut="Ctrl+Shift+O"
+                disabled={!props.isDesktop}
+                onAction={props.onOpenFolder}
+              />
+            )}
+
+            {pane === 'import' && (
+              <ActionPane
+                kind="Import"
+                title="Import HTML page"
+                description="Load one HTML page and its linked local stylesheets into a new project."
+                actionLabel="Choose HTML file"
+                disabled={!props.isDesktop}
+                onAction={props.onImportHtml}
+              />
+            )}
+
+            {pane === 'project' && (
+              <ActionPane
+                kind="Project"
+                title="Open Cubolt project"
+                description="Open a saved .cubolt project file."
+                actionLabel="Choose .cubolt file"
+                shortcut="Ctrl+O"
+                disabled={!props.isDesktop}
+                onAction={props.onOpenProject}
+              />
+            )}
+          </div>
+        </main>
       </div>
     </div>
+  );
+}
+
+function StarterIcon({ id }: { id: StarterId }) {
+  if (id === 'website') return <WebsiteIcon />;
+  if (id === 'vanilla') return <VanillaIcon />;
+  if (id === 'react') return <ReactIcon />;
+  if (id === 'vue') return <VueIcon />;
+  if (id === 'nextjs') return <NextIcon />;
+  if (id === 'svelte') return <SvelteIcon />;
+  return <AngularIcon />;
+}
+
+function StarterPane({
+  starter,
+  previewDoc,
+  busy,
+  onCreate,
+}: {
+  starter: ProjectStarter;
+  previewDoc: string;
+  busy: boolean;
+  onCreate: () => void;
+}) {
+  return (
+    <section className="home-pane home-pane--starter" aria-label={starter.title}>
+      <header className="home-pane-head">
+        <span className="cb-badge home-kind">{starter.kind}</span>
+        <h2>{starter.title}</h2>
+        <p>{starter.description}</p>
+      </header>
+
+      <div className="home-preview">
+        <div className="home-preview-bar">
+          <span>{EXAMPLE_SITE.name}</span>
+          <span className="cb-hint">Preview</span>
+        </div>
+        <iframe
+          className="home-preview-frame"
+          title={`${EXAMPLE_SITE.name} preview`}
+          srcDoc={previewDoc}
+          sandbox=""
+          tabIndex={-1}
+        />
+      </div>
+
+      <section className="home-output" aria-label="Project files">
+        <div className="home-output-head">
+          <h3>{starter.kind === 'Framework' ? 'Project files' : 'Export files'}</h3>
+          <span className="cb-hint">
+            {starter.files.length} {starter.files.length === 1 ? 'file' : 'files'}
+          </span>
+        </div>
+        <ul className="home-output-files">
+          {starter.files.map((file) => (
+            <li key={file}>
+              <code>{file}</code>
+            </li>
+          ))}
+        </ul>
+        <p className="cb-hint">{starter.hint}</p>
+      </section>
+
+      <div className="home-pane-actions">
+        <button
+          type="button"
+          className="cb-btn cb-btn--primary cb-btn--lg"
+          onClick={onCreate}
+          disabled={busy}
+        >
+          {busy ? (
+            <>
+              <span className="home-spinner" />
+              Creating
+            </>
+          ) : (
+            'Create project'
+          )}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function ActionPane({
+  kind,
+  title,
+  description,
+  hint,
+  actionLabel,
+  shortcut,
+  disabled = false,
+  onAction,
+}: {
+  kind: string;
+  title: string;
+  description: string;
+  hint?: string;
+  actionLabel: string;
+  shortcut?: string;
+  disabled?: boolean;
+  onAction: () => void;
+}) {
+  return (
+    <section className="home-pane home-pane--action" aria-label={title}>
+      <header className="home-pane-head">
+        <span className="cb-badge home-kind">{kind}</span>
+        <h2>{title}</h2>
+        <p>{description}</p>
+      </header>
+
+      <div className="home-action-card">
+        <div className="home-action-meta">
+          {hint && <span>{hint}</span>}
+          {shortcut && (
+            <span className="home-action-shortcut">
+              <kbd className="cb-kbd">Ctrl</kbd>
+              {shortcut.split('+').slice(1).map((key) => (
+                <kbd className="cb-kbd" key={key}>
+                  {key}
+                </kbd>
+              ))}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          className="cb-btn cb-btn--primary cb-btn--lg"
+          onClick={onAction}
+          disabled={disabled}
+        >
+          {actionLabel}
+        </button>
+      </div>
+    </section>
   );
 }
 

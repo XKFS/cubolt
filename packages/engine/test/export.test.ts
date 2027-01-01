@@ -194,6 +194,30 @@ describe('exportSite', () => {
     expect(result.html).not.toContain('<script');
   });
 
+  it('links an external stylesheet instead of inlining CSS', () => {
+    const editor = makeEditor();
+    const result = exportSite(editor, {
+      document: true,
+      cssMode: 'link',
+      stylesheetHref: '../styles.css',
+    });
+    editor.destroy();
+
+    expect(result.html).toContain('<link rel="stylesheet" href="../styles.css">');
+    expect(result.html).not.toContain('<style>');
+    expect(result.css).toContain('.hero {');
+  });
+
+  it('can omit CSS from a full document while still returning it', () => {
+    const editor = makeEditor();
+    const result = exportSite(editor, { document: true, cssMode: 'none' });
+    editor.destroy();
+
+    expect(result.html).not.toContain('<style>');
+    expect(result.html).not.toContain('<link rel="stylesheet"');
+    expect(result.css).toContain('.hero {');
+  });
+
   it('drops empty and unused rules when asked, and reports them', () => {
     const editor = makeEditor(
       '<section class="hero"><h1 class="title">Hi</h1></section>',

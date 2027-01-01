@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { SITE_TEMPLATES, templateById } from '../src/home/templates';
+import { EXAMPLE_SITE, SITE_TEMPLATES, templateById } from '../src/home/templates';
 
 describe('site templates', () => {
+  it('ships a single example website', () => {
+    expect(SITE_TEMPLATES).toHaveLength(1);
+    expect(SITE_TEMPLATES[0]).toBe(EXAMPLE_SITE);
+  });
+
   it('has unique ids and complete documents', () => {
     const ids = new Set<string>();
 

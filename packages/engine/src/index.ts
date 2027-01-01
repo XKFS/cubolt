@@ -26,6 +26,7 @@ export {
 export type {
   AttrMap,
   CssDeclaration,
+  CssMode,
   CssRule,
   Diagnostic,
   ElementNode,

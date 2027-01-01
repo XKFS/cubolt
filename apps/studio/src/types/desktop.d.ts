@@ -135,11 +135,18 @@ declare global {
     destructive?: boolean;
   }
 
+  interface CuboltAppRuntimeVersions {
+    electron: string;
+    chrome: string;
+    node: string;
+  }
+
   interface CuboltAppInfo {
     recentProjects: string[];
     folderPath: string | null;
     version: string;
     platform: string;
+    versions?: CuboltAppRuntimeVersions;
   }
 
   type CuboltMenuCommand = 'new' | 'open' | 'save' | 'save-as' | 'export';
@@ -371,6 +378,7 @@ declare global {
     showAbout(): Promise<void>;
     quit(): void;
     updateDocument(documentState: CuboltDocumentState): void;
+    onShowAbout(callback: () => void): () => void;
     onMenuCommand(callback: (command: CuboltMenuCommand) => void): () => void;
     onOpenPath(callback: (filePath: string) => void): () => void;
     onRecentProjects(callback: (filePaths: string[]) => void): () => void;

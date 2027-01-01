@@ -58,6 +58,8 @@ export function exportSite(editor: GjsEditor, options: ExportOptions = {}): Expo
         indent,
         headHtml: options.headHtml,
         baseHref: options.baseHref,
+        cssMode: options.cssMode ?? 'inline',
+        stylesheetHref: options.stylesheetHref ?? 'styles.css',
       })
     : fragment;
 
@@ -68,24 +70,22 @@ export function exportSite(editor: GjsEditor, options: ExportOptions = {}): Expo
   };
 }
 
-function wrapDocument(
-  body: string,
-  css: string,
-  opts: {
-    title: string;
-    language: string;
-    indent: string;
-    headHtml?: string;
-    baseHref?: string;
-  },
-): string {
+interface WrapDocumentOptions {
+  title: string;
+  language: string;
+  indent: string;
+  headHtml?: string;
+  baseHref?: string;
+  cssMode: 'inline' | 'link' | 'none';
+  stylesheetHref: string;
+}
+
+function wrapDocument(body: string, css: string, opts: WrapDocumentOptions): string {
   const { indent } = opts;
   const i2 = indent.repeat(1);
   const i4 = indent.repeat(2);
   const bodyBlock = indentBlock(body.replace(/\n+$/, ''), i4);
-  const styleBlock = css.trim()
-    ? `${i4}<style>\n${indentBlock(css.replace(/\n+$/, ''), indent.repeat(3))}\n${i4}</style>\n`
-    : '';
+  const styleBlock = styleBlockFor(css, opts, i4);
 
   if (opts.headHtml?.trim()) {
     return wrapCapturedDocument(bodyBlock, styleBlock, opts, i2, i4);
@@ -110,6 +110,16 @@ function wrapDocument(
     .join('\n');
 }
 
+function styleBlockFor(css: string, opts: WrapDocumentOptions, i4: string): string {
+  if (opts.cssMode === 'none') return '';
+  if (opts.cssMode === 'link') {
+    return `${i4}<link rel="stylesheet" href="${escapeAttr(opts.stylesheetHref)}">\n`;
+  }
+  return css.trim()
+    ? `${i4}<style>\n${indentBlock(css.replace(/\n+$/, ''), opts.indent.repeat(3))}\n${i4}</style>\n`
+    : '';
+}
+
 /**
  * Keep the metadata a rendered capture saw (description, favicon, fonts,
  * preloads, manifest) while replacing the parts the exporter owns: base, title,
@@ -118,7 +128,7 @@ function wrapDocument(
 function wrapCapturedDocument(
   bodyBlock: string,
   styleBlock: string,
-  opts: { title: string; language: string; indent: string; headHtml?: string; baseHref?: string },
+  opts: WrapDocumentOptions,
   i2: string,
   i4: string,
 ): string {

@@ -1,6 +1,6 @@
 appId: dev.cubolt.studio
 productName: Cubolt
-copyright: Copyright © 2026 Cubolt
+copyright: Copyright © 2026 XKFS
 
 directories:
   output: release
@@ -49,10 +49,6 @@ mac:
       arch:
         - x64
         - arm64
-    - target: zip
-      arch:
-        - x64
-        - arm64
   # Unsigned CI/local builds: ad-hoc sign so both Intel and Apple Silicon apps
   # launch. Replace with a Developer ID identity for signing + notarization.
   identity: "-"
@@ -66,8 +62,8 @@ linux:
   executableName: cubolt
   syncDesktopName: true
   maintainer: Cubolt <cubolt@users.noreply.github.com>
-  synopsis: Native website builder
-  description: Cubolt - edit any site, any stack. Clean HTML/CSS output.
+  synopsis: Website editor
+  description: Website editor for designing pages visually and editing HTML and CSS.
   target:
     - target: AppImage
       arch:

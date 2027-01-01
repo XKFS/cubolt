@@ -58,7 +58,6 @@ jobs:
             artifact: macos
             files: |
               apps/desktop/release/*.dmg
-              apps/desktop/release/*.zip
           - name: Linux x64
             os: ubuntu-latest
             script: package:linux

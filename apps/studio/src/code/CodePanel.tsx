@@ -3,7 +3,10 @@ import type { Editor } from 'grapesjs';
 import type { EditorView } from '@codemirror/view';
 import { exportSite, normalizeInlineStyles } from '@cubolt/engine';
 import type { Diagnostic, GjsEditor } from '@cubolt/engine';
+import { preferredFrameworkFile } from '../editor/framework-project';
+import type { FrameworkProject } from '../editor/framework-project';
 import { applyExternalChange, createCodeView } from './cm';
+import type { CodeLanguage } from './cm';
 
 const RELEVANT_EVENT =
   /^(component:(add|remove|update)|css:(add|remove|update)|styleable:|page:|undo|redo|canvas:frame|load$)/;
@@ -16,9 +19,50 @@ interface Props {
   focusOnShow: boolean;
   /** Changes whenever the pane geometry changes (view mode, split). */
   layoutKey: string;
+  /** Generated source files when the open project uses a framework format. */
+  framework?: FrameworkProject | null;
+  /** Source file selected in the left Files section. */
+  frameworkFile?: string | null;
+  /** Apply edited framework source back to the canvas. */
+  onFrameworkEdit?: (filePath: string, content: string) => void;
 }
 
-export function CodePanel({ editor, visible, focusOnShow, layoutKey }: Props) {
+export function CodePanel({
+  editor,
+  visible,
+  focusOnShow,
+  layoutKey,
+  framework,
+  frameworkFile,
+  onFrameworkEdit,
+}: Props) {
+  if (framework) {
+    const activePath =
+      frameworkFile && framework.files.some((file) => file.path === frameworkFile)
+        ? frameworkFile
+        : preferredFrameworkFile(framework);
+    return (
+      <FrameworkCodePanel
+        framework={framework}
+        activePath={activePath}
+        visible={visible}
+        focusOnShow={focusOnShow}
+        layoutKey={layoutKey}
+        onEdit={onFrameworkEdit}
+      />
+    );
+  }
+  return (
+    <HtmlCssCodePanel
+      editor={editor}
+      visible={visible}
+      focusOnShow={focusOnShow}
+      layoutKey={layoutKey}
+    />
+  );
+}
+
+function HtmlCssCodePanel({ editor, visible, focusOnShow, layoutKey }: Omit<Props, 'framework'>) {
   const htmlHost = useRef<HTMLDivElement>(null);
   const cssHost = useRef<HTMLDivElement>(null);
   const htmlView = useRef<EditorView | null>(null);
@@ -188,4 +232,140 @@ export function CodePanel({ editor, visible, focusOnShow, layoutKey }: Props) {
       </details>
     </div>
   );
+}
+
+function FrameworkCodePanel({
+  framework,
+  activePath,
+  visible,
+  focusOnShow,
+  layoutKey,
+  onEdit,
+}: {
+  framework: FrameworkProject;
+  activePath: string;
+  visible: boolean;
+  focusOnShow: boolean;
+  layoutKey: string;
+  onEdit?: (filePath: string, content: string) => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  const onEditRef = useRef(onEdit);
+  onEditRef.current = onEdit;
+  const activePathRef = useRef(activePath);
+  activePathRef.current = activePath;
+
+  const pendingEdit = useRef<{ path: string; value: string } | null>(null);
+  const applyTimer = useRef<number | undefined>(undefined);
+  const applyingUntil = useRef(0);
+
+  // Rebuild the editor when the selected file changes.
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const file = framework.files.find((entry) => entry.path === activePath);
+    if (!file) return;
+
+    const editorView = createCodeView(el, file.content, frameworkLanguage(activePath), (value) => {
+      pendingEdit.current = { path: activePath, value };
+      window.clearTimeout(applyTimer.current);
+      applyTimer.current = window.setTimeout(() => {
+        const pending = pendingEdit.current;
+        if (!pending) return;
+        pendingEdit.current = null;
+        applyingUntil.current = Date.now() + 400;
+        onEditRef.current?.(pending.path, pending.value);
+      }, 280);
+    });
+    view.current = editorView;
+    return () => {
+      window.clearTimeout(applyTimer.current);
+      const pending = pendingEdit.current;
+      pendingEdit.current = null;
+      if (pending) onEditRef.current?.(pending.path, pending.value);
+      editorView.destroy();
+      if (view.current === editorView) view.current = null;
+    };
+    // Content changes are applied in place by the effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePath, framework.format]);
+
+  // Regenerated source replaces the document without recreating the editor,
+  // unless the user is still typing (or just applied) that file.
+  useEffect(() => {
+    const current = view.current;
+    const file = framework.files.find((entry) => entry.path === activePath);
+    if (!current || !file) return;
+    if (pendingEdit.current) return;
+    if (Date.now() < applyingUntil.current) return;
+    applyExternalChange(current, file.content);
+  }, [framework, activePath]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const raf = requestAnimationFrame(() => {
+      view.current?.requestMeasure();
+      if (focusOnShow) view.current?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [visible, focusOnShow, layoutKey, activePath]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    (window as unknown as Record<string, unknown>).__cuboltFramework = {
+      files: () => framework.files,
+      path: () => activePathRef.current,
+      content: () => view.current?.state.doc.toString() ?? '',
+      setContent: (value: string) => {
+        const current = view.current;
+        if (!current) return;
+        current.dispatch({
+          changes: { from: 0, to: current.state.doc.length, insert: value },
+        });
+      },
+    };
+  }, [framework, activePath]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    return () => {
+      delete (window as unknown as Record<string, unknown>).__cuboltFramework;
+    };
+  }, []);
+
+  const copy = async () => {
+    const current = view.current;
+    if (!current) return;
+    try {
+      await navigator.clipboard.writeText(current.state.doc.toString());
+    } catch (error) {
+      console.error('[cubolt] clipboard write failed', error);
+    }
+  };
+
+  return (
+    <div className="code-panel">
+      <section className="code-editor framework-editor">
+        <div className="code-editor-head">
+          <span title={activePath}>{activePath}</span>
+          <button className="ghost" onClick={() => void copy()}>
+            Copy
+          </button>
+        </div>
+        <div ref={host} className="code-host" />
+      </section>
+    </div>
+  );
+}
+
+function frameworkLanguage(filePath: string): CodeLanguage {
+  const ext = filePath.split('.').pop()?.toLowerCase() ?? '';
+  if (ext === 'html') return 'html';
+  if (ext === 'css') return 'css';
+  if (ext === 'json') return 'json';
+  if (ext === 'js' || ext === 'jsx' || ext === 'ts' || ext === 'tsx' || ext === 'vue' || ext === 'svelte') {
+    return 'javascript';
+  }
+  return 'text';
 }

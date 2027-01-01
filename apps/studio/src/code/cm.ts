@@ -86,11 +86,16 @@ const darkHighlightStyle = HighlightStyle.define([
   { tag: t.invalid, color: '#f97583' },
 ]);
 
+export interface CodeViewOptions {
+  readOnly?: boolean;
+}
+
 export function createCodeView(
   parent: HTMLElement,
   doc: string,
   language: CodeLanguage,
   onChange: (value: string) => void,
+  options: CodeViewOptions = {},
 ): EditorView {
   const languageExtension =
     language === 'html'
@@ -122,6 +127,9 @@ export function createCodeView(
       indentUnit.of('  '),
       EditorState.tabSize.of(2),
       EditorView.lineWrapping,
+      ...(options.readOnly
+        ? [EditorState.readOnly.of(true), EditorView.editable.of(false)]
+        : []),
       languageExtension,
       keymap.of([
         ...closeBracketsKeymap,

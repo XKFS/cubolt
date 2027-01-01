@@ -59,11 +59,22 @@ export interface Diagnostic {
   selector?: string;
 }
 
+/** How a full HTML document includes the exported stylesheet. */
+export type CssMode = 'inline' | 'link' | 'none';
+
 export interface ExportOptions {
   /** Wrap the fragment in a full document. */
   document?: boolean;
   title?: string;
   language?: string;
+  /**
+   * How a full document includes CSS. Defaults to `inline` (`<style>`).
+   * `link` writes a `<link rel="stylesheet">` tag instead; `none` omits it.
+   * Ignored for fragment exports.
+   */
+  cssMode?: CssMode;
+  /** Stylesheet URL used when `cssMode` is `link`. Defaults to `styles.css`. */
+  stylesheetHref?: string;
   indent?: string;
   /** Column budget before attributes are split across lines. */
   maxWidth?: number;

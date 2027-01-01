@@ -468,6 +468,11 @@ function registerIpc(): void {
     folderPath: state.folderPath,
     version: app.getVersion(),
     platform: process.platform,
+    versions: {
+      electron: process.versions.electron ?? '',
+      chrome: process.versions.chrome ?? '',
+      node: process.versions.node ?? '',
+    },
   }));
 
   /* Project manager ------------------------------------------------- */
@@ -1002,6 +1007,14 @@ async function broadcastRecentItems(): Promise<void> {
 }
 
 function showAbout(): void {
+  // The renderer owns the About dialog (version, links, update check). The
+  // macOS application menu routes here, so ask the window to open it.
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (!mainWindow.isVisible()) mainWindow.show();
+    mainWindow.webContents.send('app:show-about');
+    return;
+  }
+
   const options: MessageBoxOptions = {
     type: 'info',
     title: 'About Cubolt',
@@ -1012,17 +1025,10 @@ function showAbout(): void {
       `Electron ${process.versions.electron}`,
       `Chromium ${process.versions.chrome}`,
       `Node ${process.versions.node}`,
-      '',
-      'Windows build. macOS and Linux packaging are planned.',
     ].join('\n'),
     buttons: ['OK'],
   };
-
-  if (mainWindow) {
-    void dialog.showMessageBox(mainWindow, options);
-  } else {
-    void dialog.showMessageBox(options);
-  }
+  void dialog.showMessageBox(options);
 }
 
 function showMessageBox(win: BrowserWindow | null, options: MessageBoxOptions) {

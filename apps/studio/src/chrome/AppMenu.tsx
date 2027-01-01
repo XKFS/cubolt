@@ -82,26 +82,25 @@ export function AppMenu(props: Props) {
         <MenuItem label="Publish to Git…" onClick={run(props.onPublish)} />
       )}
 
-      <MenuSeparator />
-
-      {isDesktop && projectPath && (
-        <MenuItem
-          label={showProjectInFileManagerLabel(platform)}
-          icon={<RevealInFileManagerIcon platform={platform} />}
-          onClick={run(props.onRevealProject)}
-        />
-      )}
-      {isDesktop && folderName && (
-        <MenuItem label="Close Folder" onClick={run(props.onCloseFolder)} />
-      )}
-
-      {isDesktop && (
+      {isDesktop && (projectPath || folderName) && (
         <>
           <MenuSeparator />
-          <MenuItem label="About Cubolt" onClick={run(props.onAbout)} />
-          <MenuItem label="Exit" shortcut="Alt+F4" onClick={run(props.onQuit)} />
+          {projectPath && (
+            <MenuItem
+              label={showProjectInFileManagerLabel(platform)}
+              icon={<RevealInFileManagerIcon platform={platform} />}
+              onClick={run(props.onRevealProject)}
+            />
+          )}
+          {folderName && (
+            <MenuItem label="Close Folder" onClick={run(props.onCloseFolder)} />
+          )}
         </>
       )}
+
+      <MenuSeparator />
+      <MenuItem label="About Cubolt" onClick={run(props.onAbout)} />
+      {isDesktop && <MenuItem label="Exit" shortcut="Alt+F4" onClick={run(props.onQuit)} />}
     </TopMenu>
   );
 }

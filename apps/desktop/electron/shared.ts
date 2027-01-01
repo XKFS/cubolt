@@ -328,9 +328,16 @@ export interface ConfirmRequest {
   destructive?: boolean;
 }
 
+export interface AppRuntimeVersions {
+  electron: string;
+  chrome: string;
+  node: string;
+}
+
 export interface AppInfo {
   recentProjects: string[];
   folderPath: string | null;
   version: string;
   platform: string;
+  versions: AppRuntimeVersions;
 }

@@ -1,9 +1,9 @@
 {
   "name": "cubolt",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
-  "description": "Developer-first website builder with clean HTML/CSS output and a native, code-first workflow.",
+  "description": "Website editor for designing pages visually and editing HTML and CSS.",
   "workspaces": [
     "apps/*",
     "packages/*"

@@ -1,8 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Editor } from 'grapesjs';
-import { exportSite } from '@cubolt/engine';
 import type { GjsEditor } from '@cubolt/engine';
-import { exportPageBundle } from '../editor/export-pages';
+import { APP_VERSION } from '../version';
+import type { RuntimeVersions } from '../about/AboutDialog';
+import {
+  buildFormatExport,
+  exportPagesForEditor,
+  getExportFormat,
+  isFrameworkFormat,
+} from '../editor/export-formats';
+import type { ExportFile, ExportFormatId, ExportPage } from '../editor/export-formats';
+import {
+  applyFrameworkFileEdit,
+  generateFrameworkProject,
+  isFrameworkProject,
+  mergeFrameworkProject,
+} from '../editor/framework-project';
+import type { FrameworkProject } from '../editor/framework-project';
 import { isHtmlPage, readSiteDocument } from '../editor/site-import';
 import { cloneSite } from '../home/clone-site';
 import { templateById } from '../home/templates';
@@ -36,6 +50,8 @@ const RELEVANT_EVENT =
 
 const SNAPSHOT_DEBOUNCE_MS = 600;
 const SUPPRESS_AFTER_LOAD_MS = 900;
+/** Ignore canvas-driven source regeneration for a moment after typing in a source file. */
+const FRAMEWORK_EDIT_HOLD_MS = 1500;
 const PROJECT_FORMAT = 'cubolt-project' as const;
 const PROJECT_VERSION = 1;
 
@@ -68,6 +84,10 @@ interface SourceMeta {
 interface SiteState {
   version: 1;
   activePageId?: string;
+  /** Export format preselected in the export dialog; set by project starters. */
+  defaultExportFormat?: ExportFormatId;
+  /** Generated framework source files; derived from the editor document. */
+  framework?: FrameworkProject;
 }
 
 interface BuiltExport {
@@ -77,15 +97,30 @@ interface BuiltExport {
   pageCount: number;
 }
 
+export interface ExportOutcome {
+  /** Empty when files were downloaded directly from the browser build. */
+  filePath: string;
+  /** Total files written or downloaded. */
+  files: number;
+  pageCount: number;
+  format: ExportFormatId;
+  downloaded?: boolean;
+}
+
 export interface DesktopProjectOptions {
   /** Called whenever a document is loaded or created and the editor should show it. */
   onLoaded?: () => void;
+  /** Called from the native menu/shortcut when the user asks to export. */
+  onExportRequested?: () => void;
+  /** Called from the native menu when the user asks to open About. */
+  onAboutRequested?: () => void;
 }
 
 export interface DesktopProject {
   isDesktop: boolean;
   platform: string;
   appVersion: string;
+  runtimeVersions: RuntimeVersions | null;
   filePath: string | null;
   displayName: string;
   dirty: boolean;
@@ -111,10 +146,16 @@ export interface DesktopProject {
     onProgress?: (message: string) => void,
     options?: { rendered?: boolean },
   ) => Promise<CaptureResult>;
-  /** Load a bundled template as an unsaved project. */
-  createFromTemplate: (template: SiteTemplate) => Promise<boolean>;
+  /** Export format preselected in the export dialog for the open project. */
+  defaultExportFormat: ExportFormatId;
+  /** Live framework source files for framework projects, otherwise null. */
+  frameworkProject: FrameworkProject | null;
+  /** Edit one framework source file and apply templates/styles back to the canvas. */
+  editFrameworkFile: (filePath: string, content: string) => void;
+  /** Load the example website as an unsaved project, with a default export format. */
+  createFromTemplate: (template: SiteTemplate, format?: ExportFormatId) => Promise<boolean>;
   newProject: () => Promise<boolean>;
-  exportProject: () => Promise<boolean>;
+  exportProject: (format?: ExportFormatId) => Promise<ExportOutcome | null>;
   /** Export the current document and publish it through the chosen adapter. */
   publishProject: (
     adapter: CuboltPublishAdapterId,
@@ -140,8 +181,11 @@ export function useDesktopProject(
   const [displayName, setDisplayName] = useState('Untitled');
   const [dirty, setDirty] = useState(false);
   const [recentProjects, setRecentProjects] = useState<string[]>([]);
-  const [appVersion, setAppVersion] = useState('0.1.0');
+  const [appVersion, setAppVersion] = useState(APP_VERSION);
   const [platform, setPlatform] = useState('');
+  const [runtimeVersions, setRuntimeVersions] = useState<RuntimeVersions | null>(null);
+  const [defaultExportFormat, setDefaultExportFormat] = useState<ExportFormatId>('single-html');
+  const [frameworkProject, setFrameworkProject] = useState<FrameworkProject | null>(null);
 
   const editorRef = useRef(editor);
   editorRef.current = editor;
@@ -167,6 +211,13 @@ export function useDesktopProject(
           setRecentProjects(info.recentProjects);
           setAppVersion(info.version);
           setPlatform(info.platform);
+          if (info.versions) {
+            setRuntimeVersions({
+              electron: info.versions.electron ?? '',
+              chrome: info.versions.chrome ?? '',
+              node: info.versions.node ?? '',
+            });
+          }
         }
       })
       .catch((error) => console.error('[cubolt] could not read app info', error));
@@ -191,11 +242,31 @@ export function useDesktopProject(
   const starterProject = useRef<unknown>(null);
   const cleanSignature = useRef<string | null>(null);
   const sourceMeta = useRef<SourceMeta | null>(null);
+  const defaultFormatRef = useRef<ExportFormatId>('single-html');
+  const frameworkRef = useRef<FrameworkProject | null>(null);
+  const frameworkHoldUntil = useRef(0);
+  const requestSnapshot = useRef<(() => void) | null>(null);
   const suppressUntil = useRef(0);
   const snapshotTimer = useRef<number | undefined>(undefined);
 
+  const applyDefaultFormat = useCallback((format: ExportFormatId) => {
+    defaultFormatRef.current = format;
+    setDefaultExportFormat(format);
+  }, []);
+
+  const applyFramework = useCallback((next: FrameworkProject | null) => {
+    frameworkRef.current = next;
+    setFrameworkProject(next);
+  }, []);
+
   const makeProjectDocument = useCallback(
-    (currentEditor: Editor) => buildProjectDocument(currentEditor, sourceMeta.current),
+    (currentEditor: Editor) =>
+      buildProjectDocument(
+        currentEditor,
+        sourceMeta.current,
+        defaultFormatRef.current,
+        frameworkRef.current,
+      ),
     [],
   );
 
@@ -270,7 +341,9 @@ export function useDesktopProject(
   }, [fileDirtyNames, editor, api, pushState]);
 
   useEffect(() => {
-    if (!editor || !api) return;
+    // Keep live state (dirty flag and generated framework files) in sync even
+    // in the browser preview, where there is no desktop bridge.
+    if (!editor) return;
 
     const scheduleSnapshot = () => {
       if (Date.now() < suppressUntil.current) return;
@@ -290,6 +363,24 @@ export function useDesktopProject(
         if ((editor as any).getEditing?.()) {
           snapshotTimer.current = undefined;
           return;
+        }
+
+        // Regenerate framework source before serializing so the pushed document
+        // carries the same snapshot that the Code view shows. While the user is
+        // typing in a source file, keep their draft instead of re-exporting it.
+        const format = defaultFormatRef.current;
+        if (isFrameworkFormat(format) && Date.now() >= frameworkHoldUntil.current) {
+          applyFramework(
+            mergeFrameworkProject(
+              generateFrameworkProject(
+                editor as unknown as GjsEditor,
+                format,
+                projectTitle(displayNameRef.current),
+                sourceMeta.current ?? undefined,
+              ),
+              frameworkRef.current,
+            ),
+          );
         }
 
         // Compare at fire time: a save may have happened after this timer was
@@ -314,16 +405,19 @@ export function useDesktopProject(
 
     const onCssEvent = () => scheduleSnapshot();
 
+    requestSnapshot.current = scheduleSnapshot;
+
     editor.on('all', onEditorEvent);
     const cssRules = (editor as any).Css?.all;
     cssRules?.on?.('add remove change reset', onCssEvent);
 
     return () => {
+      if (requestSnapshot.current === scheduleSnapshot) requestSnapshot.current = null;
       editor.off('all', onEditorEvent);
       cssRules?.off?.('add remove change reset', onCssEvent);
       cancelPendingSnapshot();
     };
-  }, [editor, api, pushState, cancelPendingSnapshot]);
+  }, [editor, pushState, cancelPendingSnapshot, applyFramework]);
 
   const saveProject = useCallback(
     async (saveAs = false): Promise<boolean> => {
@@ -372,6 +466,8 @@ export function useDesktopProject(
       ensurePageMeta(currentEditor as unknown as GjsEditor);
 
       const site = isSiteState(payload.site) ? payload.site : null;
+      const format = site?.defaultExportFormat ?? site?.framework?.format ?? 'single-html';
+      applyDefaultFormat(format);
       if (
         site?.activePageId &&
         readPageEntries(currentEditor as unknown as GjsEditor).some(
@@ -393,13 +489,27 @@ export function useDesktopProject(
           attachPageSource(currentEditor as unknown as GjsEditor, first.id, sourceMeta.current);
         }
       }
+      frameworkHoldUntil.current = 0;
+      if (isFrameworkFormat(format)) {
+        const generated = generateFrameworkProject(
+          currentEditor as unknown as GjsEditor,
+          format,
+          projectTitle(nextName),
+          sourceMeta.current ?? undefined,
+        );
+        const saved = site?.framework?.format === format ? site.framework : null;
+        applyFramework(mergeFrameworkProject(generated, saved));
+      } else {
+        applyFramework(null);
+      }
+
       const loadedProject = makeProjectDocument(currentEditor);
       markClean(loadedProject);
       applyMeta(nextFilePath, nextName, false);
       pushState(loadedProject, false);
       loaded();
     },
-    [applyMeta, cancelPendingSnapshot, loaded, markClean, pushState],
+    [applyDefaultFormat, applyFramework, applyMeta, cancelPendingSnapshot, loaded, markClean, pushState],
   );
 
   /**
@@ -408,7 +518,7 @@ export function useDesktopProject(
    * the source name so Save As suggests something useful.
    */
   const loadDocument = useCallback(
-    (html: string, css: string, name: string): void => {
+    (html: string, css: string, name: string, format: ExportFormatId = 'single-html'): void => {
       const currentEditor = editorRef.current;
       if (!currentEditor) return;
 
@@ -417,6 +527,7 @@ export function useDesktopProject(
 
       const source = extractSourceMeta(html);
       sourceMeta.current = source;
+      applyDefaultFormat(format);
       resetToSinglePage(currentEditor as unknown as GjsEditor, name, source ?? undefined);
 
       (currentEditor as any).setComponents(html, { asDocument: true });
@@ -424,13 +535,53 @@ export function useDesktopProject(
       (currentEditor as any).UndoManager?.clear?.();
       currentEditor.refresh();
 
+      frameworkHoldUntil.current = 0;
+      applyFramework(
+        isFrameworkFormat(format)
+          ? generateFrameworkProject(
+              currentEditor as unknown as GjsEditor,
+              format,
+              projectTitle(name),
+              source ?? undefined,
+            )
+          : null,
+      );
+
       const next = makeProjectDocument(currentEditor);
       markClean(next);
       applyMeta(null, name, false);
       pushState(next, false);
       loaded();
     },
-    [applyMeta, cancelPendingSnapshot, loaded, markClean, pushState],
+    [applyDefaultFormat, applyFramework, applyMeta, cancelPendingSnapshot, loaded, markClean, pushState],
+  );
+
+  const editFrameworkFile = useCallback(
+    (filePath: string, content: string) => {
+      const currentEditor = editorRef.current;
+      const current = frameworkRef.current;
+      if (!currentEditor || !current) return;
+
+      const result = applyFrameworkFileEdit(
+        currentEditor as unknown as GjsEditor,
+        current,
+        filePath,
+        content,
+        {
+          title: projectTitle(displayNameRef.current),
+          source: sourceMeta.current ?? undefined,
+        },
+      );
+      applyFramework(result.project);
+      frameworkHoldUntil.current = Date.now() + FRAMEWORK_EDIT_HOLD_MS;
+
+      if (!dirtyRef.current) {
+        dirtyRef.current = true;
+        setDirty(true);
+      }
+      requestSnapshot.current?.();
+    },
+    [applyFramework],
   );
 
   const noteRecent = useCallback((note: CuboltRecentNote): void => {
@@ -808,13 +959,13 @@ export function useDesktopProject(
   );
 
   const createFromTemplate = useCallback(
-    async (template: SiteTemplate): Promise<boolean> => {
+    async (template: SiteTemplate, format: ExportFormatId = 'single-html'): Promise<boolean> => {
       const currentEditor = editorRef.current;
       if (!currentEditor) return false;
       if (!(await ensureSaved())) return false;
 
       const resolved = templateById(template.id) ?? template;
-      loadDocument(resolved.html, resolved.css, resolved.name);
+      loadDocument(resolved.html, resolved.css, resolved.name, format);
       notifyRef.current(`Started ${resolved.name}`);
       return true;
     },
@@ -829,6 +980,9 @@ export function useDesktopProject(
     suppressUntil.current = Date.now() + SUPPRESS_AFTER_LOAD_MS;
     cancelPendingSnapshot();
     sourceMeta.current = null;
+    frameworkHoldUntil.current = 0;
+    applyDefaultFormat('single-html');
+    applyFramework(null);
 
     if (starterProject.current !== null) {
       (currentEditor as any).loadProjectData(structuredClone(starterProject.current));
@@ -844,80 +998,103 @@ export function useDesktopProject(
     notifyRef.current('New project');
     loaded();
     return true;
-  }, [applyMeta, cancelPendingSnapshot, ensureSaved, loaded, markClean, pushState]);
+  }, [
+    applyDefaultFormat,
+    applyFramework,
+    applyMeta,
+    cancelPendingSnapshot,
+    ensureSaved,
+    loaded,
+    markClean,
+    pushState,
+  ]);
 
-  const buildCurrentExport = useCallback((): BuiltExport | null => {
-    const currentEditor = editorRef.current;
-    if (!currentEditor) return null;
+  const buildCurrentExport = useCallback(
+    (format: ExportFormatId): BuiltExport | null => {
+      const currentEditor = editorRef.current;
+      if (!currentEditor) return null;
 
-    const title =
-      displayNameRef.current && displayNameRef.current !== 'Untitled'
-        ? displayNameRef.current
-        : 'Cubolt page';
+      const engineEditor = currentEditor as unknown as GjsEditor;
+      const title = projectTitle(displayNameRef.current);
+      const pages: ExportPage[] = exportPagesForEditor(
+        engineEditor,
+        title,
+        sourceMeta.current ?? undefined,
+      );
 
-    const pages = readPageEntries(currentEditor as unknown as GjsEditor);
-    if (pages.length > 1) {
-      const bundle = exportPageBundle(currentEditor as unknown as GjsEditor, title);
-      return { title, files: bundle.files, pageCount: bundle.pageCount };
-    }
+      const built = buildFormatExport(format, engineEditor, pages, title);
+      return {
+        title,
+        html: built.html,
+        files: built.files,
+        pageCount: built.pageCount,
+      };
+    },
+    [],
+  );
 
-    const result = exportSite(currentEditor as unknown as GjsEditor, {
-      document: true,
-      title,
-      headHtml: sourceMeta.current?.headHtml,
-      baseHref: './',
-      language: sourceMeta.current?.language || 'en',
-    });
+  const exportProject = useCallback(
+    async (format: ExportFormatId = 'single-html'): Promise<ExportOutcome | null> => {
+      const currentEditor = editorRef.current;
+      if (!currentEditor) return null;
 
-    return { title, html: result.html, pageCount: 1 };
-  }, []);
+      const built = buildCurrentExport(format);
+      if (!built) return null;
 
-  const exportProject = useCallback(async (): Promise<boolean> => {
-    const currentEditor = editorRef.current;
-    if (!currentEditor) return false;
+      const desktop = apiRef.current;
+      const fileCount = built.files?.length ?? 1;
 
-    const built = buildCurrentExport();
-    if (!built) return false;
+      if (desktop) {
+        try {
+          const exported = await desktop.exportSite({
+            ...(built.files ? { files: built.files } : { html: built.html }),
+            suggestedName: displayNameRef.current,
+            filePath: filePathRef.current,
+          });
 
-    const desktop = apiRef.current;
-
-    if (desktop) {
-      try {
-        const exported = await desktop.exportSite({
-          ...(built.files ? { files: built.files } : { html: built.html }),
-          suggestedName: displayNameRef.current,
-          filePath: filePathRef.current,
-        });
-
-        if (!exported) return false;
-        notifyRef.current(
-          built.pageCount > 1
-            ? `Exported ${built.pageCount} pages`
-            : 'Site exported',
-        );
-        return true;
-      } catch (error) {
-        await desktop.showError('Could not export the site', errorMessage(error));
-        return false;
+          if (!exported) return null;
+          const label = getExportFormat(format).label;
+          notifyRef.current(
+            built.pageCount > 1
+              ? `Exported ${built.pageCount} pages as ${label}`
+              : `Exported as ${label}`,
+          );
+          return {
+            filePath: exported.filePath,
+            files: exported.files ?? fileCount,
+            pageCount: built.pageCount,
+            format,
+          };
+        } catch (error) {
+          await desktop.showError('Could not export the site', errorMessage(error));
+          return null;
+        }
       }
-    }
 
-    // Browser fallback: the app still works at http://localhost:5173.
-    const files = built.files ?? [
-      { path: 'index.html', content: built.html ?? '' },
-    ];
-    for (const file of files) {
-      // Browsers cannot recreate folders from a download, so keep the bundle
-      // path visible in the file name instead of letting pages overwrite each
-      // other's index.html.
-      const name = file.path.replace(/\//g, '__');
-      downloadText(file.content, name);
-    }
-    notifyRef.current(
-      files.length > 1 ? `Downloaded ${files.length} pages` : 'index.html downloaded',
-    );
-    return true;
-  }, [buildCurrentExport]);
+      // Browser fallback: the app still works at http://localhost:5173.
+      const files = built.files ?? [
+        { path: 'index.html', content: built.html ?? '' },
+      ];
+      for (const file of files) {
+        // Browsers cannot recreate folders from a download, so keep the bundle
+        // path visible in the file name instead of letting pages overwrite each
+        // other's index.html.
+        const name = file.path.replace(/\//g, '__');
+        downloadText(file.content, name);
+      }
+      notifyRef.current(
+        files.length > 1 ? `Downloaded ${files.length} files` : 'index.html downloaded',
+      );
+      return {
+        filePath: '',
+        files: files.length,
+        pageCount: built.pageCount,
+        format,
+        downloaded: true,
+      };
+    },
+    [buildCurrentExport],
+  );
 
   const publishProject = useCallback(
     async (
@@ -930,7 +1107,7 @@ export function useDesktopProject(
         throw new Error('Publishing requires the Cubolt desktop app.');
       }
 
-      const built = buildCurrentExport();
+      const built = buildCurrentExport('single-html');
       if (!built) throw new Error('The editor is not ready yet.');
 
       const unsubscribe = desktop.onPublishProgress?.((progress) => onProgress?.(progress.message));
@@ -983,6 +1160,10 @@ export function useDesktopProject(
   }, []);
 
   const showAbout = useCallback((): void => {
+    if (optionsRef.current.onAboutRequested) {
+      optionsRef.current.onAboutRequested();
+      return;
+    }
     void apiRef.current?.showAbout();
   }, []);
 
@@ -998,7 +1179,10 @@ export function useDesktopProject(
       else if (command === 'open') void open();
       else if (command === 'save') void saveProject(false);
       else if (command === 'save-as') void saveProject(true);
-      else if (command === 'export') void exportProject();
+      else if (command === 'export') {
+        if (optionsRef.current.onExportRequested) optionsRef.current.onExportRequested();
+        else void exportProject();
+      }
     });
 
     const unsubscribeOpenPath = api.onOpenPath((nextPath) => {
@@ -1017,17 +1201,24 @@ export function useDesktopProject(
       };
     });
 
+    const unsubscribeShowAbout = api.onShowAbout(() => {
+      if (optionsRef.current.onAboutRequested) optionsRef.current.onAboutRequested();
+      else showAbout();
+    });
+
     return () => {
       unsubscribeCommand();
       unsubscribeOpenPath();
       unsubscribeBeforeClose();
+      unsubscribeShowAbout();
     };
-  }, [api, exportProject, newProject, open, openPath, saveProject, syncDirty]);
+  }, [api, exportProject, newProject, open, openPath, saveProject, showAbout, syncDirty]);
 
   return {
     isDesktop: Boolean(api),
     platform,
     appVersion,
+    runtimeVersions,
     filePath,
     displayName,
     dirty,
@@ -1042,6 +1233,9 @@ export function useDesktopProject(
     addPageFromUrl,
     cloneSite: clone,
     captureSite: capture,
+    defaultExportFormat,
+    frameworkProject,
+    editFrameworkFile,
     createFromTemplate,
     newProject,
     exportProject,
@@ -1054,10 +1248,17 @@ export function useDesktopProject(
   };
 }
 
-function buildProjectDocument(editor: Editor, source: SourceMeta | null): CuboltProjectDocument {
+function buildProjectDocument(
+  editor: Editor,
+  source: SourceMeta | null,
+  defaultExportFormat: ExportFormatId = 'single-html',
+  framework: FrameworkProject | null = null,
+): CuboltProjectDocument {
   const site: SiteState = {
     version: 1,
     activePageId: getSelectedPageId(editor as unknown as GjsEditor),
+    ...(defaultExportFormat !== 'single-html' ? { defaultExportFormat } : {}),
+    ...(framework ? { framework } : {}),
   };
 
   return {
@@ -1180,8 +1381,25 @@ function isSiteState(value: unknown): value is SiteState {
   const record = value as Partial<SiteState>;
   return (
     record.version === 1 &&
-    (record.activePageId === undefined || typeof record.activePageId === 'string')
+    (record.activePageId === undefined || typeof record.activePageId === 'string') &&
+    (record.defaultExportFormat === undefined ||
+      EXPORT_FORMAT_IDS.includes(record.defaultExportFormat)) &&
+    (record.framework === undefined || isFrameworkProject(record.framework))
   );
+}
+
+const EXPORT_FORMAT_IDS: ExportFormatId[] = [
+  'single-html',
+  'html-css',
+  'react',
+  'vue',
+  'nextjs',
+  'svelte',
+  'angular',
+];
+
+function projectTitle(name: string | null | undefined): string {
+  return name && name !== 'Untitled' ? name : 'Cubolt page';
 }
 
 /** Stable content key; `savedAt` changes on every read and must not matter. */

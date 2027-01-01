@@ -2,19 +2,20 @@
  * Multi-page export.
  *
  * Each page is exported as its own document with the shared stylesheet
- * inlined, internal links rewritten to bundle-relative URLs, and the captured
- * head metadata of that page kept. The result is a plain static folder:
+ * inlined (or linked when requested), internal links rewritten to
+ * bundle-relative URLs, and the captured head metadata of that page kept.
+ * The default result is a plain static folder:
  *
  *   index.html
  *   about/index.html
  *   contact/index.html
  *
- * The single-page path in `useDesktopProject` is unchanged; this module is only
+ * The single-page path in `export-formats` is separate; this module is only
  * used when the project has two or more pages.
  */
 
 import { exportSite } from '@cubolt/engine';
-import type { GjsEditor } from '@cubolt/engine';
+import type { CssMode, GjsEditor } from '@cubolt/engine';
 import {
   pageOutputFile,
   readPageEntries,
@@ -31,11 +32,25 @@ export interface ExportFile {
 export interface ExportBundle {
   files: ExportFile[];
   pageCount: number;
+  /** Shared stylesheet generated for the pages (first page's rules). */
+  css: string;
 }
 
-export function exportPageBundle(editor: GjsEditor, fallbackTitle: string): ExportBundle {
+export interface ExportPageBundleOptions {
+  /** How each HTML document includes the shared CSS. Defaults to `inline`. */
+  cssMode?: CssMode;
+  /** Stylesheet URL for a page when `cssMode` is `link`. */
+  stylesheetHref?: (page: PageEntry) => string;
+}
+
+export function exportPageBundle(
+  editor: GjsEditor,
+  fallbackTitle: string,
+  options: ExportPageBundleOptions = {},
+): ExportBundle {
   const pages = readPageEntries(editor);
   const files: ExportFile[] = [];
+  let css = '';
 
   for (const page of pages) {
     const result = exportSite(editor, {
@@ -45,19 +60,22 @@ export function exportPageBundle(editor: GjsEditor, fallbackTitle: string): Expo
       language: page.source?.language || 'en',
       headHtml: page.source?.headHtml,
       baseHref: './',
+      cssMode: options.cssMode ?? 'inline',
+      stylesheetHref: options.stylesheetHref?.(page) ?? 'styles.css',
       linkMapper: ({ href, pageId }) => rewriteHref(href, pageId, page, pages),
     });
 
+    if (!css) css = result.css;
     files.push({
       path: pageOutputFile(page.path),
       content: result.html,
     });
   }
 
-  return { files, pageCount: pages.length };
+  return { files, pageCount: pages.length, css };
 }
 
-function rewriteHref(
+export function rewriteHref(
   href: string,
   marker: string | undefined,
   from: PageEntry,
@@ -75,7 +93,7 @@ function rewriteHref(
 }
 
 /** Keep `?query` and `#fragment` when rewriting the path. */
-function suffixOf(href: string): string {
+export function suffixOf(href: string): string {
   const index = href.search(/[?#]/);
   return index < 0 ? '' : href.slice(index);
 }

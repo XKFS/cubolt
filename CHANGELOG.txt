@@ -1,0 +1,11 @@
+0.2.1 (2027-01-01)
+- About dialog with app version, platform, runtime versions and a GitHub release update check.
+- Export dialog with Single HTML, HTML + CSS, React, Vue, Next.js, Svelte and Angular formats.
+- Project starters for the static and framework formats, with generated source files editable in the Files panel and Code view.
+- Rebuilt project manager with starters, recent work, capture website, open folder, import page and open project panes.
+- Replaced the example website template with the Trecoil single-page site.
+- Desktop releases publish installers only; macOS zip archives were removed.
+
+0.2.0 (2026-12-31)
+
+0.1.0 (2026-12-18)

@@ -133,3 +133,64 @@ export const RefreshIcon = () => (
     <path d="M13 2.5V5h-2.5" />
   </svg>
 );
+
+export const WebsiteIcon = () => (
+  <svg {...base} width={16} height={16}>
+    <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+    <path d="M2 5.5h12" />
+    <circle cx="4" cy="4" r=".5" fill="currentColor" stroke="none" />
+    <circle cx="5.6" cy="4" r=".5" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+export const ReactIcon = () => (
+  <svg {...base} width={16} height={16}>
+    <circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none" />
+    <ellipse cx="8" cy="8" rx="6" ry="2.4" />
+    <ellipse cx="8" cy="8" rx="6" ry="2.4" transform="rotate(60 8 8)" />
+    <ellipse cx="8" cy="8" rx="6" ry="2.4" transform="rotate(120 8 8)" />
+  </svg>
+);
+
+export const VueIcon = () => (
+  <svg {...base} width={16} height={16}>
+    <path d="M2 3.2h2.7L8 9.1l3.3-5.9H14L8 13z" />
+    <path d="M5.7 3.2h1.6L8 4.6l.7-1.4h1.6L8 7.6z" />
+  </svg>
+);
+
+export const NextIcon = () => (
+  <svg {...base} width={16} height={16}>
+    <rect x="2" y="2" width="12" height="12" rx="2" />
+    <path d="M5.5 11V5l5 6V5" />
+  </svg>
+);
+
+export const VanillaIcon = () => (
+  <svg {...base} width={16} height={16}>
+    <path d="M5.5 4 2 8l3.5 4" />
+    <path d="m10.5 4 3.5 4-3.5 4" />
+    <path d="m9 3-2 10" />
+  </svg>
+);
+
+export const SvelteIcon = () => (
+  <svg {...base} width={16} height={16}>
+    <path d="M11.9 3.2c-1.6-1.1-3.8-.8-5.2.6L4.5 6c-1 1-1 2.5 0 3.4.4.4.9.6 1.3.7-.4.1-.9.3-1.3.7-1 1-1 2.5 0 3.4l1.7 1.7c1.4 1.4 3.6 1.7 5.2.6" />
+    <path d="M6.1 9.9c.3.3.7.4 1.1.4h1.6c.4 0 .8.1 1.1.4" />
+  </svg>
+);
+
+export const AngularIcon = () => (
+  <svg {...base} width={16} height={16}>
+    <path d="M8 2 13 3.8l-.8 7.2L8 14l-4.2-3L3 3.8z" />
+    <path d="m5.7 6 2.3 5 2.3-5" />
+    <path d="M6.6 9.3h2.8" />
+  </svg>
+);
+
+export const PlayIcon = () => (
+  <svg {...base} width={15} height={15}>
+    <path d="M5 3.3v9.4L12.4 8z" />
+  </svg>
+);

@@ -1,6 +1,6 @@
 {
   "name": "@cubolt/desktop",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Cubolt desktop shell (Electron)",
   "homepage": "https://github.com/XKFS/cubolt",

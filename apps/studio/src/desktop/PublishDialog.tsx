@@ -188,11 +188,7 @@ export function PublishDialog({ open, onClose, pageCount = 1, getConfig, saveCon
         <header className="publish-head">
           <div>
             <h2 id="publish-title">Publish</h2>
-            <p>
-              {pageCount > 1
-                ? `Publish the whole site — ${pageCount} pages in one deploy.`
-                : 'Choose where this page goes. Only the fields that target needs are shown.'}
-            </p>
+            {pageCount > 1 && <p>{pageCount} pages</p>}
           </div>
           <button
             type="button"
